@@ -6,9 +6,12 @@ on:
     branches: [auroraos-native-port]
     paths:
       - "port/aurora/**"
-      - "src/game_main.c"
-      - "src/platform/platform.h"
-      - "src/vendor/lakesnes/**"
+      - "src/**"
+      - "asm/**"
+      - "earthbound.yml"
+      - "commondefs.yml"
+      - "pyproject.toml"
+      - "setup.py"
       - ".github/workflows/aurora-build.yml"
 
 permissions:
@@ -67,6 +70,7 @@ jobs:
             --rom "$GITHUB_WORKSPACE/donor-rom/EarthBound (USA).sfc" \
             --aurora-root "$GITHUB_WORKSPACE/AuroraOS" \
             --output "$GITHUB_WORKSPACE/EarthBound.bin"
+          test -s "$GITHUB_WORKSPACE/EarthBound.bin"
 
       - name: Upload the AuroraOS app
         uses: actions/upload-artifact@v4
