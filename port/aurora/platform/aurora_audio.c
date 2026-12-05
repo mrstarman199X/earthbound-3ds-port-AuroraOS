@@ -1,18 +1,20 @@
 #include "platform/platform.h"
 #include "game/audio.h"
 #include <audio.h>
+#include <app_internal.h>
 #include <string.h>
 
 #define EB_AUDIO_RATE 32040u
 #define EB_AUDIO_SAMPLES 534u /* 32040 Hz / 60 frames */
 
+extern void os_cache_sync(void);
+
 static int audio_started;
 static int16_t stereo_frame[EB_AUDIO_SAMPLES * 2];
 
 bool platform_audio_init(void) {
-    /* Home Menu normally leaves the Aurora ARM11 audio core running. Wait for
-     * its command mailbox before asking it to play the first PCM frame. */
-    if (!audio_wait_ready(1500))
+    /* Home Menu launches the app with Aurora's ARM11 audio core running. */
+    if (!app_core())
         return false;
 
     audio_init();
@@ -21,12 +23,11 @@ bool platform_audio_init(void) {
 }
 
 void platform_audio_pump(void) {
-    if (!audio_started)
+    if (!audio_started || !app_core())
         return;
 
     /* lakesnes advances exactly one 534-sample SPC/DSP frame per game frame.
-     * Aurora's app voice API accepts signed mono PCM in shared FCRAM. Mix the
-     * DSP's stereo output to mono; the 3DS speaker path is centred. */
+     * Aurora's ARM11 audio core accepts signed mono PCM in shared FCRAM. */
     audio_generate_samples(stereo_frame, (int)EB_AUDIO_SAMPLES);
 
     int16_t *pcm = (int16_t *)AUDIO_PCM_ADDR;
@@ -36,14 +37,18 @@ void platform_audio_pump(void) {
         pcm[i] = (int16_t)(mixed / 2);
     }
 
-    /* Voice zero is reserved for the continuous music stream. Each one-shot
-     * is exactly one NTSC frame long, so consecutive calls remain contiguous. */
-    audio_voice_play(0, AUDIO_PCM_ADDR, EB_AUDIO_SAMPLES, EB_AUDIO_RATE, 0);
+    /* Make the shared PCM samples visible to the ARM11 before posting the
+     * one-shot voice. One chunk is exactly one NTSC frame long. */
+    os_cache_sync();
+    app_core_post(AUDIO_CMD_VOICE,
+                  0u | AUDIO_VOICE_PCM16 | AUDIO_VOICE_VOL(0x8000u),
+                  AUDIO_PCM_ADDR, EB_AUDIO_SAMPLES * 2u, EB_AUDIO_RATE);
 }
 
 void platform_audio_shutdown(void) {
     if (audio_started) {
-        audio_voices_stop_mask(1u);
+        if (app_core())
+            app_core_post(AUDIO_CMD_VOICE_STOP, 1u, 0, 0, 0);
         audio_shutdown();
         audio_started = 0;
     }
