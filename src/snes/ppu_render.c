@@ -2640,12 +2640,23 @@ void PPU_HOT_FUNC(ppu_render_frame_ex)(int ctx_id, int y_start, int y_end,
     /* Wide mode: a filling layer, or a backdrop-only frame (frame_wide_mode). */
     bool wide_mode = frame_wide_mode(bg_bpp, layers_needed,
                                      color_math_active && use_sub_screen);
+#ifdef EB_AURORA_FULLSCREEN
+    /* Aurora's top screen is wider than the SNES image. Always render the
+     * expanded viewport; don't fall back to a centered 256x224 picture. */
+    wide_mode = true;
+#endif
 
     /* Per-layer viewport mode for this frame: BG_VIEWPORT_SEAM resolves to
      * FILL or CONTINUE (see bg_seam_wraps). */
     BGViewportMode vp_mode[4];
     for (int bg = 0; bg < 4; bg++) {
         vp_mode[bg] = ppu.bg_viewport_fill[bg];
+#ifdef EB_AURORA_FULLSCREEN
+        /* Continue CENTER layers into the extra screen area without scaling
+         * or cutting the original 256x224 band. Explicit fill modes survive. */
+        if (vp_mode[bg] == BG_VIEWPORT_CENTER)
+            vp_mode[bg] = BG_VIEWPORT_CONTINUE;
+#endif
         if (vp_mode[bg] != BG_VIEWPORT_SEAM) continue;
         vp_mode[bg] = BG_VIEWPORT_FILL;
 #if EB_VIEWPORT_PAD_LEFT > 0
