@@ -5,20 +5,22 @@
 
 static uint8_t *top_pixels;
 
-/* Stage scanlines in normal row-major order, then transpose them into
- * AuroraOS's column-major RGB framebuffer at frame end.  Writing the
- * display buffer one pixel at a time from the PPU scanline callback causes
- * a 720-byte stride between stores and is needlessly cache-unfriendly. */
+/* Stage scanlines in row-major order, then transpose them into AuroraOS's
+ * column-major RGB framebuffer. */
 #define EB_DISPLAY_WIDTH EB_VIEWPORT_WIDTH
 #define EB_DISPLAY_HEIGHT EB_VIEWPORT_HEIGHT
 #define EB_DISPLAY_X ((SCREEN_TOP_WIDTH - EB_DISPLAY_WIDTH) / 2)
 #define EB_DISPLAY_Y ((SCREEN_HEIGHT - EB_DISPLAY_HEIGHT) / 2)
 
+/* Small tiles keep the row-major staging reads in cache while preserving
+ * contiguous writes to AuroraOS's column-major display buffer. */
+#define EB_TRANSPOSE_TILE_W 16
+#define EB_TRANSPOSE_TILE_H 8
+
 static pixel_t frame_pixels[EB_DISPLAY_WIDTH * EB_DISPLAY_HEIGHT];
 
-/* RGB565 channel expansion tables. The PPU's pixels are already in
- * BGR565 on Aurora, so this avoids repeating masks and bit replication for
- * every output pixel. */
+/* Expand RGB565 channels once through lookup tables rather than repeating
+ * bit replication arithmetic for every output pixel. */
 static uint32_t red_lut[32];
 static uint32_t green_lut[64];
 static uint32_t blue_lut[32];
@@ -34,18 +36,25 @@ static void set_top_pixel(int x, int y, uint32_t rgb) {
 static void init_rgb_lut(void) {
     for (unsigned i = 0; i < 32; ++i) {
         uint32_t c = (i << 3) | (i >> 2);
-#ifdef EB_PIXEL_RGB565
         red_lut[i] = c << 16;
         blue_lut[i] = c;
-#else
-        red_lut[i] = c << 16;
-        blue_lut[i] = c;
-#endif
     }
     for (unsigned i = 0; i < 64; ++i) {
         uint32_t c = (i << 2) | (i >> 4);
         green_lut[i] = c << 8;
     }
+}
+
+static inline uint32_t expand_pixel(uint16_t px) {
+#ifdef EB_PIXEL_RGB565
+    return red_lut[(px >> 11) & 31] |
+           green_lut[(px >> 5) & 63] |
+           blue_lut[px & 31];
+#else
+    return red_lut[px & 31] |
+           green_lut[(px >> 5) & 63] |
+           blue_lut[(px >> 11) & 31];
+#endif
 }
 
 bool platform_video_init(void) {
@@ -88,27 +97,32 @@ void platform_video_end_frame(void) {
     if (!top_pixels)
         return;
 
-    /* Aurora stores columns contiguously, bottom-to-top. Compute each
-     * column address once, then walk it with a fixed -3 byte step. */
-    for (int x = 0; x < EB_DISPLAY_WIDTH; ++x) {
-        uint8_t *dst = top_pixels +
-            (((size_t)(EB_DISPLAY_X + x) * SCREEN_HEIGHT) +
-             (SCREEN_HEIGHT - 1 - EB_DISPLAY_Y)) * 3;
-        for (int y = 0; y < EB_DISPLAY_HEIGHT; ++y) {
-            uint16_t px = frame_pixels[y * EB_DISPLAY_WIDTH + x];
-#ifdef EB_PIXEL_RGB565
-            uint32_t rgb = red_lut[(px >> 11) & 31] |
-                           green_lut[(px >> 5) & 63] |
-                           blue_lut[px & 31];
-#else
-            uint32_t rgb = red_lut[px & 31] |
-                           green_lut[(px >> 5) & 63] |
-                           blue_lut[(px >> 11) & 31];
-#endif
-            dst[0] = (uint8_t)rgb;
-            dst[1] = (uint8_t)(rgb >> 8);
-            dst[2] = (uint8_t)(rgb >> 16);
-            dst -= 3;
+    for (int tile_y = 0; tile_y < EB_DISPLAY_HEIGHT;
+         tile_y += EB_TRANSPOSE_TILE_H) {
+        int tile_y_end = tile_y + EB_TRANSPOSE_TILE_H;
+        if (tile_y_end > EB_DISPLAY_HEIGHT)
+            tile_y_end = EB_DISPLAY_HEIGHT;
+
+        for (int tile_x = 0; tile_x < EB_DISPLAY_WIDTH;
+             tile_x += EB_TRANSPOSE_TILE_W) {
+            int tile_x_end = tile_x + EB_TRANSPOSE_TILE_W;
+            if (tile_x_end > EB_DISPLAY_WIDTH)
+                tile_x_end = EB_DISPLAY_WIDTH;
+
+            for (int x = tile_x; x < tile_x_end; ++x) {
+                uint8_t *dst = top_pixels +
+                    (((size_t)(EB_DISPLAY_X + x) * SCREEN_HEIGHT) +
+                     (SCREEN_HEIGHT - 1 - (EB_DISPLAY_Y + tile_y))) * 3;
+
+                for (int y = tile_y; y < tile_y_end; ++y) {
+                    uint16_t px = frame_pixels[y * EB_DISPLAY_WIDTH + x];
+                    uint32_t rgb = expand_pixel(px);
+                    dst[0] = (uint8_t)rgb;
+                    dst[1] = (uint8_t)(rgb >> 8);
+                    dst[2] = (uint8_t)(rgb >> 16);
+                    dst -= 3;
+                }
+            }
         }
     }
 
