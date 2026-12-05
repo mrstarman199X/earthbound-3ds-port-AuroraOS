@@ -2652,10 +2652,14 @@ void PPU_HOT_FUNC(ppu_render_frame_ex)(int ctx_id, int y_start, int y_end,
     for (int bg = 0; bg < 4; bg++) {
         vp_mode[bg] = ppu.bg_viewport_fill[bg];
 #ifdef EB_AURORA_FULLSCREEN
-        /* Continue CENTER layers into the extra screen area without scaling
-         * or cutting the original 256x224 band. Explicit fill modes survive. */
+        /* Expand the viewport without scaling or cropping the original band.
+         * The expensive CONTINUE sampler is reserved for BG3, which carries
+         * the full-screen shutter/lightning overlays. Ordinary map layers use
+         * the equivalent edge-clamped fill: it covers the gutters while
+         * avoiding per-scanline tilemap sampling and slope extrapolation.
+         * Explicit per-layer fill modes are left untouched. */
         if (vp_mode[bg] == BG_VIEWPORT_CENTER)
-            vp_mode[bg] = BG_VIEWPORT_CONTINUE;
+            vp_mode[bg] = (bg == 2) ? BG_VIEWPORT_CONTINUE : BG_VIEWPORT_CLAMP;
 #endif
         if (vp_mode[bg] != BG_VIEWPORT_SEAM) continue;
         vp_mode[bg] = BG_VIEWPORT_FILL;
