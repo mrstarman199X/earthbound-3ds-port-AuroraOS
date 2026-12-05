@@ -108,6 +108,9 @@ void platform_request_quit(void);                     /* programmatic quit (e.g.
  * platform_audio_lock/unlock() guard shared state between the audio
  * callback thread and the main game thread (e.g. when writing APU ports).
  */
+#ifdef EB_AURORA_AUDIO
+void platform_audio_pump(void);
+#endif
 bool platform_audio_init(void);
 void platform_audio_shutdown(void);
 void platform_audio_lock(void);                       /* acquire audio mutex (pairs with unlock) */
