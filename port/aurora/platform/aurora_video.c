@@ -23,6 +23,14 @@ static uint32_t red_lut[32];
 static uint32_t green_lut[64];
 static uint32_t blue_lut[32];
 
+static void set_top_pixel(int x, int y, uint32_t rgb) {
+    uint8_t *dst = top_pixels +
+        (((size_t)x * SCREEN_HEIGHT) + (SCREEN_HEIGHT - 1 - y)) * 3;
+    dst[0] = (uint8_t)rgb;
+    dst[1] = (uint8_t)(rgb >> 8);
+    dst[2] = (uint8_t)(rgb >> 16);
+}
+
 static void init_rgb_lut(void) {
     for (unsigned i = 0; i < 32; ++i) {
         uint32_t c = (i << 3) | (i >> 2);
