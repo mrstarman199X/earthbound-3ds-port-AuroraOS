@@ -120,7 +120,12 @@ def main() -> int:
         ROOT / "port" / "aurora",
         SRC / "core", SRC / "entity", SRC / "game", SRC / "intro",
         SRC / "platform", SRC / "snes", SRC / "data",
-        SRC / "vendor" / "lakesnes" / "snes",
+        # Only the SPC700/APU/DSP engine is needed for audio.  Exclude
+        # lakesnes PPU/CPU sources: this port has its own PPU implementation.
+        SRC / "vendor" / "lakesnes" / "snes" / "apu.c",
+        SRC / "vendor" / "lakesnes" / "snes" / "dsp.c",
+        SRC / "vendor" / "lakesnes" / "snes" / "spc.c",
+        SRC / "vendor" / "lakesnes" / "snes" / "statehandler.c",
         SRC / "game_main.c", generated / "embedded_assets_array.c",
         TAMP / "tamp" / "common.c",
         TAMP / "tamp" / "compressor.c",
