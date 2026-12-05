@@ -4,6 +4,7 @@
 
 static uint16_t pad_state;
 static uint16_t pad_new;
+static uint16_t aux_state;
 
 static uint16_t map_keys(uint32_t keys) {
     uint16_t pad = 0;
@@ -25,6 +26,7 @@ static uint16_t map_keys(uint32_t keys) {
 bool platform_input_init(void) {
     pad_state = 0;
     pad_new = 0;
+    aux_state = 0;
     hid_scan();
     return true;
 }
@@ -33,12 +35,26 @@ void platform_input_shutdown(void) {}
 
 void platform_input_poll(void) {
     hid_scan();
-    pad_state = map_keys(hid_keys_held());
-    pad_new = map_keys(hid_keys_down());
+    uint32_t held = hid_keys_held();
+    uint32_t pressed = hid_keys_down();
+
+    /* L+R is an out-of-game diagnostic shortcut on the Old 3DS. Holding
+     * both shoulder buttons toggles the built-in LOG/PPU/FPS overlay.
+     * Suppress the two game buttons only while the chord is held. */
+    bool profile_chord = (held & (KEY_L | KEY_R)) == (KEY_L | KEY_R);
+    pad_state = map_keys(held);
+    pad_new = map_keys(pressed);
+    if (profile_chord) {
+        pad_state &= (uint16_t)~(PAD_L | PAD_R);
+        pad_new &= (uint16_t)~(PAD_L | PAD_R);
+        aux_state = AUX_FPS_TOGGLE;
+    } else {
+        aux_state = 0;
+    }
 }
 
 uint16_t platform_input_get_pad(void) { return pad_state; }
 uint16_t platform_input_get_pad_new(void) { return pad_new; }
-uint16_t platform_input_get_aux(void) { return 0; }
+uint16_t platform_input_get_aux(void) { return aux_state; }
 bool platform_input_quit_requested(void) { return false; }
 void platform_request_quit(void) { app_quit(); }
