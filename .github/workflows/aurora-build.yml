@@ -1,0 +1,77 @@
+name: AuroraOS native app build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [auroraos-native-port]
+    paths:
+      - "port/aurora/**"
+      - ".github/workflows/aurora-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out AuroraOS port
+        uses: actions/checkout@v4
+        with:
+          ref: auroraos-native-port
+          submodules: recursive
+
+      - name: Check out the ROM from the repository's main branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: donor-rom
+          sparse-checkout: |
+            EarthBound (USA).sfc
+          sparse-checkout-cone-mode: false
+
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install devkitARM
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wget
+          wget -q https://apt.devkitpro.org/install-devkitpro-pacman
+          sudo bash ./install-devkitpro-pacman
+          sudo dkp-pacman -Syu --noconfirm
+          sudo dkp-pacman -S --noconfirm devkitARM
+          echo "/opt/devkitpro/devkitARM/bin" >> "$GITHUB_PATH"
+          echo "DEVKITPRO=/opt/devkitpro" >> "$GITHUB_ENV"
+          echo "DEVKITARM=/opt/devkitpro/devkitARM" >> "$GITHUB_ENV"
+
+      - name: Check out AuroraOS SDK
+        uses: actions/checkout@v4
+        with:
+          repository: TeamAuroraOS/AuroraOS
+          path: AuroraOS
+
+      - name: Verify build inputs
+        shell: bash
+        run: |
+          test -f "donor-rom/EarthBound (USA).sfc"
+          test -f "AuroraOS/sdk/aurcc.py"
+          arm-none-eabi-gcc --version
+          arm-none-eabi-objcopy --version
+
+      - name: Build EarthBound for AuroraOS
+        run: |
+          python port/aurora/build.py \
+            --rom "$GITHUB_WORKSPACE/donor-rom/EarthBound (USA).sfc" \
+            --aurora-root "$GITHUB_WORKSPACE/AuroraOS" \
+            --output "$GITHUB_WORKSPACE/EarthBound.bin"
+
+      - name: Upload the AuroraOS app
+        uses: actions/upload-artifact@v4
+        with:
+          name: EarthBound-AuroraOS
+          path: EarthBound.bin
+          if-no-files-found: error
