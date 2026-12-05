@@ -4,13 +4,14 @@
 
 static uint8_t *top_pixels;
 
-#define EB_DISPLAY_WIDTH 320
+/* Keep the SNES framebuffer at native pixel resolution.  Fractional
+ * 256x224 -> 320x240 nearest-neighbour scaling made adjacent source pixels
+ * occupy different numbers of LCD pixels, producing visibly uneven edges. */
+#define EB_DISPLAY_WIDTH EB_VIEWPORT_WIDTH
+#define EB_DISPLAY_HEIGHT EB_VIEWPORT_HEIGHT
 #define EB_DISPLAY_X ((SCREEN_TOP_WIDTH - EB_DISPLAY_WIDTH) / 2)
+#define EB_DISPLAY_Y ((SCREEN_HEIGHT - EB_DISPLAY_HEIGHT) / 2)
 
-/* Present the SNES picture in its intended 4:3 display geometry.
- * The 320x240 viewport fills the screen vertically; the remaining 80
- * horizontal pixels form a restrained dark surround instead of stretching
- * the original image to the 5:3 LCD shape. */
 static void set_top_pixel(int x, int y, uint32_t rgb) {
     uint8_t *dst = top_pixels +
         (((size_t)x * SCREEN_HEIGHT) + (SCREEN_HEIGHT - 1 - y)) * 3;
@@ -24,13 +25,10 @@ bool platform_video_init(void) {
     if (!top_pixels)
         return false;
 
-    /* Quiet side gutters with a subtle inset edge; no text or fake UI. */
+    /* A quiet surround; the game image itself remains pixel-perfect. */
     for (int x = 0; x < SCREEN_TOP_WIDTH; ++x) {
-        uint32_t shade = (x == EB_DISPLAY_X - 1 ||
-                          x == EB_DISPLAY_X + EB_DISPLAY_WIDTH)
-                             ? 0x282631u : 0x101018u;
         for (int y = 0; y < SCREEN_HEIGHT; ++y)
-            set_top_pixel(x, y, shade);
+            set_top_pixel(x, y, 0x101018u);
     }
 
     gfx_clear(SCREEN_BOTTOM, COLOR_BLACK);
@@ -46,19 +44,12 @@ void platform_video_shutdown(void) {
 void platform_video_begin_frame(void) {}
 
 void platform_video_send_scanline(int y, const pixel_t *pixels) {
-    if (!top_pixels || !pixels || y < 0 || y >= EB_VIEWPORT_HEIGHT)
+    if (!top_pixels || !pixels || y < 0 || y >= EB_DISPLAY_HEIGHT)
         return;
 
-    const int screen_y0 = (y * SCREEN_HEIGHT) / EB_VIEWPORT_HEIGHT;
-    const int screen_y1 = ((y + 1) * SCREEN_HEIGHT) / EB_VIEWPORT_HEIGHT;
-
-    for (int screen_y = screen_y0; screen_y < screen_y1; ++screen_y) {
-        for (int screen_x = 0; screen_x < EB_DISPLAY_WIDTH; ++screen_x) {
-            /* 4:3 output correction: preserve the complete 256x224 frame. */
-            const int source_x = (screen_x * EB_VIEWPORT_WIDTH) / EB_DISPLAY_WIDTH;
-            const uint32_t rgb = pixel_to_rgb888(pixels[source_x]);
-            set_top_pixel(EB_DISPLAY_X + screen_x, screen_y, rgb);
-        }
+    for (int x = 0; x < EB_DISPLAY_WIDTH; ++x) {
+        const uint32_t rgb = pixel_to_rgb888(pixels[x]);
+        set_top_pixel(EB_DISPLAY_X + x, EB_DISPLAY_Y + y, rgb);
     }
 }
 
