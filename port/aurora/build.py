@@ -120,6 +120,7 @@ def main() -> int:
         ROOT / "port" / "aurora",
         SRC / "core", SRC / "entity", SRC / "game", SRC / "intro",
         SRC / "platform", SRC / "snes", SRC / "data",
+        SRC / "vendor" / "lakesnes" / "snes",
         SRC / "game_main.c", generated / "embedded_assets_array.c",
         TAMP / "tamp" / "common.c",
         TAMP / "tamp" / "compressor.c",
@@ -135,7 +136,7 @@ def main() -> int:
     for include in includes:
         cmd += ["-I", str(include)]
     for define in ("USA=1", "EB_EMBEDDED=1", "EB_MAX_FRAME_SKIP=2",
-                   "EB_PPU_FORCE_SPEED_OPT=1",
+                   "EB_PPU_FORCE_SPEED_OPT=1", "EB_ENABLE_AUDIO=1", "EB_AURORA_AUDIO=1",
                    "EB_VIEWPORT_WIDTH=256", "EB_VIEWPORT_HEIGHT=224"):
         cmd += ["-D", define]
     if args.rebuild_runtime:
