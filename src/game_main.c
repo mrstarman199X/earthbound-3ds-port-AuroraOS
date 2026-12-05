@@ -539,6 +539,9 @@ void host_process_frame(void) {
 
     /* Process sound effect queue (once per frame, matching NMI handler) */
     audio_process_sfx_queue();
+#ifdef EB_AURORA_AUDIO
+    platform_audio_pump();
+#endif
 
     /* Execute per-frame IRQ callback (port of EXECUTE_IRQ_CALLBACK).
      * Normally process_overworld_tasks; credits swaps to credits_scroll_frame.
