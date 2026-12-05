@@ -132,6 +132,7 @@ def main() -> int:
         SRC / "vendor" / "lakesnes" / "snes",
         aurora / "include",
         aurora / "sdk" / "include",
+        aurora / "sdk" / "runtime",
         generated,
     ]
     cmd = [sys.executable, str(aurcc), "build", *map(str, sources),
