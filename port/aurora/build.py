@@ -130,6 +130,7 @@ def main() -> int:
         SRC, SRC / "include", SRC / "vendor" / "incbin",
         SRC / "vendor" / "tamp" / "tamp" / "_c_src",
         SRC / "vendor" / "lakesnes" / "snes",
+        aurora / "include",
         aurora / "sdk" / "include",
         generated,
     ]
