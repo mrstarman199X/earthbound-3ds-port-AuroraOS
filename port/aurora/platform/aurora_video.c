@@ -16,12 +16,28 @@ static uint8_t *top_pixels;
 
 static pixel_t frame_pixels[EB_DISPLAY_WIDTH * EB_DISPLAY_HEIGHT];
 
-static void set_top_pixel(int x, int y, uint32_t rgb) {
-    uint8_t *dst = top_pixels +
-        (((size_t)x * SCREEN_HEIGHT) + (SCREEN_HEIGHT - 1 - y)) * 3;
-    dst[0] = (uint8_t)rgb;
-    dst[1] = (uint8_t)(rgb >> 8);
-    dst[2] = (uint8_t)(rgb >> 16);
+/* RGB565 channel expansion tables. The PPU's pixels are already in
+ * BGR565 on Aurora, so this avoids repeating masks and bit replication for
+ * every output pixel. */
+static uint32_t red_lut[32];
+static uint32_t green_lut[64];
+static uint32_t blue_lut[32];
+
+static void init_rgb_lut(void) {
+    for (unsigned i = 0; i < 32; ++i) {
+        uint32_t c = (i << 3) | (i >> 2);
+#ifdef EB_PIXEL_RGB565
+        red_lut[i] = c << 16;
+        blue_lut[i] = c;
+#else
+        red_lut[i] = c << 16;
+        blue_lut[i] = c;
+#endif
+    }
+    for (unsigned i = 0; i < 64; ++i) {
+        uint32_t c = (i << 2) | (i >> 4);
+        green_lut[i] = c << 8;
+    }
 }
 
 bool platform_video_init(void) {
@@ -34,6 +50,7 @@ bool platform_video_init(void) {
             set_top_pixel(x, y, 0x101018u);
     }
 
+    init_rgb_lut();
     memset(frame_pixels, 0, sizeof(frame_pixels));
     gfx_clear(SCREEN_BOTTOM, COLOR_BLACK);
     gfx_mark(SCREEN_TOP);
@@ -63,14 +80,27 @@ void platform_video_end_frame(void) {
     if (!top_pixels)
         return;
 
-    /* Destination is column-major: keep x fixed and advance y so each
-     * column is written contiguously.  This also becomes the right place
-     * to add crisp nearest-neighbour full-screen scaling later. */
+    /* Aurora stores columns contiguously, bottom-to-top. Compute each
+     * column address once, then walk it with a fixed -3 byte step. */
     for (int x = 0; x < EB_DISPLAY_WIDTH; ++x) {
+        uint8_t *dst = top_pixels +
+            (((size_t)(EB_DISPLAY_X + x) * SCREEN_HEIGHT) +
+             (SCREEN_HEIGHT - 1 - EB_DISPLAY_Y)) * 3;
         for (int y = 0; y < EB_DISPLAY_HEIGHT; ++y) {
-            uint32_t rgb = pixel_to_rgb888(
-                frame_pixels[y * EB_DISPLAY_WIDTH + x]);
-            set_top_pixel(EB_DISPLAY_X + x, EB_DISPLAY_Y + y, rgb);
+            uint16_t px = frame_pixels[y * EB_DISPLAY_WIDTH + x];
+#ifdef EB_PIXEL_RGB565
+            uint32_t rgb = red_lut[(px >> 11) & 31] |
+                           green_lut[(px >> 5) & 63] |
+                           blue_lut[px & 31];
+#else
+            uint32_t rgb = red_lut[px & 31] |
+                           green_lut[(px >> 5) & 63] |
+                           blue_lut[(px >> 11) & 31];
+#endif
+            dst[0] = (uint8_t)rgb;
+            dst[1] = (uint8_t)(rgb >> 8);
+            dst[2] = (uint8_t)(rgb >> 16);
+            dst -= 3;
         }
     }
 
