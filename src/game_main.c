@@ -97,8 +97,8 @@ static volatile HostCaptureStatus g_capture_status = HOST_CAPTURE_IDLE;
 
 /* Dynamic frame-skipping state.
  * When the system falls behind real-time, skip PPU rendering (but keep
- * running game logic + audio) to catch up. Max 2 consecutive skips
- * (visual floor ~20fps). */
+ * running game logic + audio) to catch up. The platform build sets the
+ * consecutive-skip cap to balance simulation catch-up against refresh rate. */
 #ifndef EB_MAX_FRAME_SKIP
 #define EB_MAX_FRAME_SKIP 0
 #endif
