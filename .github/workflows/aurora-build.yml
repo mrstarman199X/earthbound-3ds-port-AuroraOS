@@ -14,6 +14,12 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    container:
+      image: devkitpro/devkitarm:20260610
+      env:
+        DEVKITPRO: /opt/devkitpro
+        DEVKITARM: /opt/devkitpro/devkitARM
+        PATH: /opt/devkitpro/devkitARM/bin:/opt/devkitpro/tools/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
     steps:
       - name: Check out AuroraOS port
         uses: actions/checkout@v4
@@ -30,23 +36,10 @@ jobs:
             EarthBound (USA).sfc
           sparse-checkout-cone-mode: false
 
-      - name: Install Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Install devkitARM
-        shell: bash
+      - name: Install Python build prerequisites
         run: |
-          sudo apt-get update
-          sudo apt-get install -y wget
-          wget -q https://apt.devkitpro.org/install-devkitpro-pacman
-          sudo bash ./install-devkitpro-pacman
-          sudo dkp-pacman -Syu --noconfirm
-          sudo dkp-pacman -S --noconfirm devkitARM
-          echo "/opt/devkitpro/devkitARM/bin" >> "$GITHUB_PATH"
-          echo "DEVKITPRO=/opt/devkitpro" >> "$GITHUB_ENV"
-          echo "DEVKITARM=/opt/devkitpro/devkitARM" >> "$GITHUB_ENV"
+          apt-get update
+          apt-get install -y python3 python3-venv python3-pip git
 
       - name: Check out AuroraOS SDK
         uses: actions/checkout@v4
@@ -64,6 +57,9 @@ jobs:
 
       - name: Build EarthBound for AuroraOS
         run: |
+          python3 -m venv .venv
+          . .venv/bin/activate
+          python -m pip install -e .
           python port/aurora/build.py \
             --rom "$GITHUB_WORKSPACE/donor-rom/EarthBound (USA).sfc" \
             --aurora-root "$GITHUB_WORKSPACE/AuroraOS" \
