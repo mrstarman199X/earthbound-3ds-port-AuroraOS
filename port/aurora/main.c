@@ -9,8 +9,7 @@ int main(void) {
     if (!platform_video_init() || !platform_input_init() || !platform_timer_init())
         return 1;
 
-    /* AuroraOS SDK 1.7 has WAV playback but no streaming PCM callback yet.
-     * Keep the first baseline silent rather than introducing broken audio. */
+    /* Start the SPC700/DSP engine and AuroraOS's frame-synchronous PCM output. */
     platform_audio_init();
     platform_save_init();
 
