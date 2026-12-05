@@ -129,6 +129,7 @@ def main() -> int:
     includes = [
         SRC, SRC / "include", SRC / "vendor" / "incbin",
         SRC / "vendor" / "tamp" / "tamp" / "_c_src",
+        SRC / "vendor" / "lakesnes" / "snes",
         generated,
     ]
     cmd = [sys.executable, str(aurcc), "build", *map(str, sources),
