@@ -114,12 +114,17 @@ void platform_video_end_frame(void) {
                     (((size_t)(EB_DISPLAY_X + x) * SCREEN_HEIGHT) +
                      (SCREEN_HEIGHT - 1 - (EB_DISPLAY_Y + tile_y))) * 3;
 
+                /* Walk the row-major source with a fixed stride. This
+                 * avoids a multiply/index calculation for every pixel while
+                 * keeping the destination writes contiguous in Aurora's
+                 * column-major RGB24 framebuffer. */
+                const uint16_t *src = &frame_pixels[tile_y * EB_DISPLAY_WIDTH + x];
                 for (int y = tile_y; y < tile_y_end; ++y) {
-                    uint16_t px = frame_pixels[y * EB_DISPLAY_WIDTH + x];
-                    uint32_t rgb = expand_pixel(px);
+                    uint32_t rgb = expand_pixel(*src);
                     dst[0] = (uint8_t)rgb;
                     dst[1] = (uint8_t)(rgb >> 8);
                     dst[2] = (uint8_t)(rgb >> 16);
+                    src += EB_DISPLAY_WIDTH;
                     dst -= 3;
                 }
             }
