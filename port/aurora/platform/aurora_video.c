@@ -52,8 +52,13 @@ pixel_t *platform_video_get_framebuffer(void) {
 }
 
 void platform_video_end_frame(void) {
-    if (top_pixels)
+    if (top_pixels) {
         gfx_mark(SCREEN_TOP);
+        /* Aurora only transfers marked framebuffers at a present boundary.
+         * The game owns its frame loop, so present here instead of relying on
+         * app_loop(), which this port deliberately does not call. */
+        gfx_present();
+    }
 }
 
 void platform_video_set_vsync(bool enabled) {
