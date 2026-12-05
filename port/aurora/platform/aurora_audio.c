@@ -5,19 +5,24 @@
 #include <string.h>
 
 #define EB_AUDIO_RATE 32040u
-#define EB_AUDIO_SAMPLES 534u /* 32040 Hz / 60 frames */
+#define EB_AUDIO_FRAME_SAMPLES 534u
+/* Submit two adjacent SPC frames as one voice buffer.  SPC work still runs
+ * once per game frame; batching only halves mailbox/voice restarts. */
+#define EB_AUDIO_BATCH_FRAMES 2u
+#define EB_AUDIO_SAMPLES (EB_AUDIO_FRAME_SAMPLES * EB_AUDIO_BATCH_FRAMES)
 
 extern void os_cache_sync(void);
 
 static int audio_started;
-static int16_t stereo_frame[EB_AUDIO_SAMPLES * 2];
+static unsigned audio_pending_frames;
+static int16_t stereo_batch[EB_AUDIO_SAMPLES * 2];
 
 bool platform_audio_init(void) {
-    /* Home Menu launches the app with Aurora's ARM11 audio core running. */
     if (!app_core())
         return false;
 
     audio_init();
+    audio_pending_frames = 0;
     audio_started = 1;
     return true;
 }
@@ -26,23 +31,29 @@ void platform_audio_pump(void) {
     if (!audio_started || !app_core())
         return;
 
-    /* lakesnes advances exactly one 534-sample SPC/DSP frame per game frame.
-     * Aurora's ARM11 audio core accepts signed mono PCM in shared FCRAM. */
-    audio_generate_samples(stereo_frame, (int)EB_AUDIO_SAMPLES);
+    /* Keep the SPC/APU timeline in step with game frames.  Only the final
+     * output submission is batched, avoiding a synchronous mailbox request
+     * on every single frame. */
+    int16_t *frame = stereo_batch +
+        audio_pending_frames * EB_AUDIO_FRAME_SAMPLES * 2u;
+    audio_generate_samples(frame, (int)EB_AUDIO_FRAME_SAMPLES);
+    audio_pending_frames++;
+
+    if (audio_pending_frames < EB_AUDIO_BATCH_FRAMES)
+        return;
 
     int16_t *pcm = (int16_t *)AUDIO_PCM_ADDR;
     for (unsigned i = 0; i < EB_AUDIO_SAMPLES; ++i) {
-        int32_t mixed = (int32_t)stereo_frame[i * 2] +
-                        (int32_t)stereo_frame[i * 2 + 1];
+        int32_t mixed = (int32_t)stereo_batch[i * 2] +
+                        (int32_t)stereo_batch[i * 2 + 1];
         pcm[i] = (int16_t)(mixed / 2);
     }
 
-    /* Make the shared PCM samples visible to the ARM11 before posting the
-     * one-shot voice. One chunk is exactly one NTSC frame long. */
     os_cache_sync();
     app_core_post(AUDIO_CMD_VOICE,
                   0u | AUDIO_VOICE_PCM16 | AUDIO_VOICE_VOL(0x8000u),
                   AUDIO_PCM_ADDR, EB_AUDIO_SAMPLES * 2u, EB_AUDIO_RATE);
+    audio_pending_frames = 0;
 }
 
 void platform_audio_shutdown(void) {
@@ -50,6 +61,7 @@ void platform_audio_shutdown(void) {
         if (app_core())
             app_core_post(AUDIO_CMD_VOICE_STOP, 1u, 0, 0, 0);
         audio_shutdown();
+        audio_pending_frames = 0;
         audio_started = 0;
     }
 }
