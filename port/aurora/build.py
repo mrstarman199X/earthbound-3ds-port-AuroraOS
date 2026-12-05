@@ -134,7 +134,8 @@ def main() -> int:
            "-o", str(args.output.resolve()), "-O", "2"]
     for include in includes:
         cmd += ["-I", str(include)]
-    for define in ("USA=1", "EB_EMBEDDED=1",
+    for define in ("USA=1", "EB_EMBEDDED=1", "EB_MAX_FRAME_SKIP=2",
+                   "EB_PPU_FORCE_SPEED_OPT=1",
                    "EB_VIEWPORT_WIDTH=256", "EB_VIEWPORT_HEIGHT=224"):
         cmd += ["-D", define]
     if args.rebuild_runtime:
