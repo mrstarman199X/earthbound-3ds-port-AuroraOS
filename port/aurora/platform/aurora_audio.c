@@ -11,17 +11,27 @@
 #define EB_AUDIO_BATCH_FRAMES 2u
 #define EB_AUDIO_SAMPLES (EB_AUDIO_FRAME_SAMPLES * EB_AUDIO_BATCH_FRAMES)
 
-extern void os_cache_sync(void);
+extern void os_dcache_clean_range(const void *addr, uint32_t len);
 
 static int audio_started;
 static unsigned audio_pending_frames;
 static int16_t stereo_batch[EB_AUDIO_SAMPLES * 2];
 
 bool platform_audio_init(void) {
+    /* The app may be launched before AuroraOS has brought up its audio core.
+     * Boot the core here rather than silently leaving the game muted. */
+    if (!app_from_home())
+        return false;
+    if (!app_core())
+        (void)audio_boot();
     if (!app_core())
         return false;
 
     audio_init();
+    if (!audio_engine_ready()) {
+        audio_shutdown();
+        return false;
+    }
     audio_pending_frames = 0;
     audio_started = 1;
     return true;
@@ -49,7 +59,9 @@ void platform_audio_pump(void) {
         pcm[i] = (int16_t)(mixed / 2);
     }
 
-    os_cache_sync();
+    /* Flush only the PCM range the ARM11 voice will read. A full cache sync
+     * here every two frames needlessly evicts the PPU and game hot paths. */
+    os_dcache_clean_range(pcm, EB_AUDIO_SAMPLES * sizeof(int16_t));
     app_core_post(AUDIO_CMD_VOICE,
                   0u | AUDIO_VOICE_PCM16 | AUDIO_VOICE_VOL(0x8000u),
                   AUDIO_PCM_ADDR, EB_AUDIO_SAMPLES * 2u, EB_AUDIO_RATE);
