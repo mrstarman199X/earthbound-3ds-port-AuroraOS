@@ -1,6 +1,7 @@
 #include "platform/platform.h"
 #include "include/pad.h"
 #include <aurora_app.h>
+#include "aurora_bottom.h"
 
 static uint16_t pad_state;
 static uint16_t pad_new;
@@ -42,8 +43,11 @@ void platform_input_poll(void) {
      * both shoulder buttons toggles the built-in LOG/PPU/FPS overlay.
      * Suppress the two game buttons only while the chord is held. */
     bool profile_chord = (held & (KEY_L | KEY_R)) == (KEY_L | KEY_R);
-    pad_state = map_keys(held);
+    uint16_t touch_pad = aurora_bottom_touch();
+    pad_state = map_keys(held) | touch_pad;
     pad_new = map_keys(pressed);
+    if (hid_touch_down())
+        pad_new |= touch_pad;
     if (profile_chord) {
         pad_state &= (uint16_t)~(PAD_L | PAD_R);
         pad_new &= (uint16_t)~(PAD_L | PAD_R);
