@@ -19,6 +19,30 @@ static uint8_t *top_pixels;
 #define EB_TRANSPOSE_TILE_H 8
 
 static pixel_t frame_pixels[EB_DISPLAY_WIDTH * EB_DISPLAY_HEIGHT];
+static bool crt_intro_active;
+static uint16_t crt_row_scale[EB_DISPLAY_HEIGHT];
+static uint16_t crt_col_scale[EB_DISPLAY_WIDTH];
+
+/* Precompute a restrained barrel curve once. Fixed-point scale tables keep
+ * the intro-only effect cheap enough for the Old 3DS hot path. */
+static void init_crt_curve(void) {
+    for (int y = 0; y < EB_DISPLAY_HEIGHT; ++y) {
+        int dy = y * 2 - (EB_DISPLAY_HEIGHT - 1);
+        unsigned norm2 = (unsigned)(dy * dy) * 256u /
+                         (unsigned)((EB_DISPLAY_HEIGHT - 1) * (EB_DISPLAY_HEIGHT - 1));
+        crt_row_scale[y] = (uint16_t)(256u - (norm2 * 20u / 256u));
+    }
+    for (int x = 0; x < EB_DISPLAY_WIDTH; ++x) {
+        int dx = x * 2 - (EB_DISPLAY_WIDTH - 1);
+        unsigned norm2 = (unsigned)(dx * dx) * 256u /
+                         (unsigned)((EB_DISPLAY_WIDTH - 1) * (EB_DISPLAY_WIDTH - 1));
+        crt_col_scale[x] = (uint16_t)(256u - (norm2 * 20u / 256u));
+    }
+}
+
+void platform_video_set_crt(bool enabled) {
+    crt_intro_active = enabled;
+}
 
 /* Expand RGB565 channels once through lookup tables rather than repeating
  * bit replication arithmetic for every output pixel. */
