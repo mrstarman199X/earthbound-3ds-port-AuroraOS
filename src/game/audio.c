@@ -594,10 +594,29 @@ void audio_generate_samples(int16_t *buffer, int samples) {
         apu_run_cycles((AUDIO_FRAME_SAMPLES - avail) * SPC_CYCLES_PER_SAMPLE);
     if (avail > DSP_RING_SAMPLES)  /* overwritten already: take the newest */
         audio_read_pos = (uint16_t)(dsp->sampleOffset - AUDIO_FRAME_SAMPLES);
-    for (int i = 0; i < samples; i++) {
-        uint16_t k = (uint16_t)(audio_read_pos + (uint32_t)i * AUDIO_FRAME_SAMPLES / (uint32_t)samples);
-        buffer[i * 2] = dsp->sampleBuffer[(k & (DSP_RING_SAMPLES - 1)) * 2];
-        buffer[i * 2 + 1] = dsp->sampleBuffer[(k & (DSP_RING_SAMPLES - 1)) * 2 + 1];
+
+    if (samples == AUDIO_FRAME_SAMPLES) {
+        /* Aurora consumes the native 534-sample frame 1:1. Copy the ring in
+         * at most two contiguous chunks instead of doing a variable integer
+         * divide and two indexed loads for every stereo sample. */
+        uint16_t start = audio_read_pos & (DSP_RING_SAMPLES - 1);
+        uint16_t first = (uint16_t)(DSP_RING_SAMPLES - start);
+        if (first > (uint16_t)samples)
+            first = (uint16_t)samples;
+        memcpy(buffer, &dsp->sampleBuffer[(size_t)start * 2],
+               (size_t)first * 2 * sizeof(int16_t));
+        if (first < (uint16_t)samples) {
+            memcpy(buffer + (size_t)first * 2, dsp->sampleBuffer,
+                   (size_t)(samples - first) * 2 * sizeof(int16_t));
+        }
+    } else {
+        /* Other platforms may request a different output sample count. */
+        for (int i = 0; i < samples; i++) {
+            uint16_t k = (uint16_t)(audio_read_pos +
+                (uint32_t)i * AUDIO_FRAME_SAMPLES / (uint32_t)samples);
+            buffer[i * 2] = dsp->sampleBuffer[(k & (DSP_RING_SAMPLES - 1)) * 2];
+            buffer[i * 2 + 1] = dsp->sampleBuffer[(k & (DSP_RING_SAMPLES - 1)) * 2 + 1];
+        }
     }
     audio_read_pos = (uint16_t)(audio_read_pos + AUDIO_FRAME_SAMPLES);
 
