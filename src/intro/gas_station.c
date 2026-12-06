@@ -42,6 +42,16 @@
  * the battle BG's separately-managed palette. */
 static uint16_t map_palette_backup[16];
 
+/* This intro scene contains the "THE WAR AGAINST GIYGAS!" title card.
+ * Keep the CRT treatment confined to this scene; gameplay and the later
+ * EarthBound title/file-select screens use the normal crisp framebuffer. */
+static StepResult gas_station_pop(uint8_t result) {
+#ifdef EB_AURORA_FULLSCREEN
+    platform_video_set_crt(false);
+#endif
+    return STEP_RESULT_POP(result);
+}
+
 /*
  * Sync palettes to CGRAM, then force the screen backdrop (cgram[0]) black.
  *
@@ -198,7 +208,7 @@ static void gas_station_load(void) {
  * does not yield). */
 static StepResult gas_station_final_wait_step(GasStationState *s) {
     if (s->remaining == 0 || platform_input_get_pad_new())
-        return STEP_RESULT_POP(0);
+        return gas_station_pop(0);
     s->remaining--;
     return STEP_RESULT_CONTINUE();
 }
@@ -212,6 +222,9 @@ static StepResult gas_station_fade_step(GasStationState *s) {
     if (s->remaining == 0) {
         /* Clear the screen + palettes, restore BG2 centering (yield-free). */
         ppu.tm = 0;
+#ifdef EB_AURORA_FULLSCREEN
+        platform_video_set_crt(false);
+#endif
         memset(ert.palettes, 0, sizeof(ert.palettes));
         ert.palette_upload_mode = PALETTE_UPLOAD_FULL;
         sync_palettes_to_cgram();
@@ -223,7 +236,7 @@ static StepResult gas_station_fade_step(GasStationState *s) {
         return gas_station_final_wait_step(s);
     }
     if (platform_input_get_pad_new())
-        return STEP_RESULT_POP(1);
+        return gas_station_pop(1);
     update_map_palette_animation();
     sync_palettes_to_cgram();
     s->remaining--;
@@ -246,7 +259,7 @@ StepResult mode_step_gas_station(ModeState *st) {
     case GS_PH1:
         /* 236-frame red-static intro with the NMI brightness fade-in. */
         if (platform_input_get_pad_new())
-            return STEP_RESULT_POP(1);
+            return gas_station_pop(1);
         battle_bg_update();
         if (s->brightness_fading) {
             if (--s->fade_delay_left < 0) {
@@ -273,7 +286,7 @@ StepResult mode_step_gas_station(ModeState *st) {
          * save/restore keeps UPDATE_MAP_PALETTE_ANIMATION from disturbing the
          * battle BG's own palette cycling. */
         if (platform_input_get_pad_new())
-            return STEP_RESULT_POP(1);
+            return gas_station_pop(1);
         memcpy(map_palette_backup, &ert.palettes[32], sizeof(map_palette_backup));
         update_map_palette_animation();
         memcpy(loaded_bg_data_layer1.palette,
@@ -310,7 +323,7 @@ StepResult mode_step_gas_station(ModeState *st) {
             goto ph4_run;
         }
         if (platform_input_get_pad_new())
-            return STEP_RESULT_POP(1);
+            return gas_station_pop(1);
         s->remaining--;
         return STEP_RESULT_CONTINUE();
 
@@ -319,7 +332,7 @@ StepResult mode_step_gas_station(ModeState *st) {
          * entity first (the blocking post-yield check). */
         if (platform_input_get_pad_new()) {
             deactivate_entity(s->entity_offset);
-            return STEP_RESULT_POP(1);
+            return gas_station_pop(1);
         }
     ph4_run:
         if (!(s->entity_offset >= 0 &&
@@ -361,7 +374,7 @@ StepResult mode_step_gas_station(ModeState *st) {
     case GS_PH6:
         return gas_station_final_wait_step(s);
     }
-    return STEP_RESULT_POP(0);
+    return gas_station_pop(0);
 }
 
 /*
@@ -371,6 +384,9 @@ StepResult mode_step_gas_station(ModeState *st) {
  * Returns: 0 = timed out, 1 = button pressed
  */
 void gas_station_setup(void) {
+#ifdef EB_AURORA_FULLSCREEN
+    platform_video_set_crt(true);
+#endif
     /* One-shot setup (yield-free): ROM JSL INIT_ENTITY_SYSTEM + GAS_STATION_LOAD. */
     entity_system_init();
     gas_station_load();
