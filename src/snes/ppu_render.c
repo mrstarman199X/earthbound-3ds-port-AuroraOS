@@ -221,7 +221,10 @@ static bool palette_is_linear(void)
  * Hit rate is typically >85% (7/8 vertical + horizontal/cross-layer hits).
  * On cache hit, decode cost drops from ~200 cycles to ~7 cycles (key
  * compare + pointer return).  Net savings: ~14% of total frame time. */
-#define TILE_CACHE_BITS  8
+#ifndef EB_PPU_TILE_CACHE_BITS
+#define EB_PPU_TILE_CACHE_BITS 8
+#endif
+#define TILE_CACHE_BITS  EB_PPU_TILE_CACHE_BITS
 #define TILE_CACHE_SIZE  (1 << TILE_CACHE_BITS)
 #define TILE_CACHE_MASK  (TILE_CACHE_SIZE - 1)
 /* Contexts after the first may use a smaller cache to save RAM (a port sets
