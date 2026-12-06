@@ -152,10 +152,17 @@ def main() -> int:
            "-o", str(args.output.resolve()), "-O", "3"]
     for include in includes:
         cmd += ["-I", str(include)]
-    for define in ("USA=1", "EB_EMBEDDED=1", "EB_MAX_FRAME_SKIP=30",
-                   "EB_PPU_FORCE_SPEED_OPT=1", "EB_PPU_BG_ROW_CACHE=1",
-                   "EB_PPU_OBJ_BUCKET=1", "EB_PPU_TILE_CACHE_BITS=9", "EB_PPU_PROFILE=1", "EB_ENABLE_AUDIO=1", "EB_AURORA_AUDIO=1",
-                   "EB_VIEWPORT_WIDTH=400", "EB_VIEWPORT_HEIGHT=240", "EB_AURORA_FULLSCREEN=1"):
+    defines = ["USA=1", "EB_EMBEDDED=1", "EB_MAX_FRAME_SKIP=30",
+               "EB_PPU_FORCE_SPEED_OPT=1", "EB_PPU_BG_ROW_CACHE=1",
+               "EB_PPU_OBJ_BUCKET=1", "EB_PPU_TILE_CACHE_BITS=9",
+               "EB_ENABLE_AUDIO=1", "EB_AURORA_AUDIO=1",
+               "EB_VIEWPORT_WIDTH=400", "EB_VIEWPORT_HEIGHT=240",
+               "EB_AURORA_FULLSCREEN=1"]
+    # Profiling wraps hot renderer phases in timer reads and periodically prints
+    # counters. Keep it opt-in so ordinary game builds do not pay that cost.
+    if os.environ.get("EB_PPU_PROFILE") == "1":
+        defines.append("EB_PPU_PROFILE=1")
+    for define in defines:
         cmd += ["-D", define]
     if args.rebuild_runtime:
         cmd.append("--rebuild")
