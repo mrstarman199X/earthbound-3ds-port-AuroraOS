@@ -22,9 +22,10 @@ bool platform_audio_init(void) {
      * Boot the core here rather than silently leaving the game muted. */
     if (!app_from_home())
         return false;
-    if (!app_core())
-        (void)audio_boot();
-    if (!app_core())
+    AudioBoot boot = audio_boot();
+    if (boot == AUDIO_BOOT_FAILED || boot == AUDIO_BOOT_STALE ||
+        !app_core() || !audio_ready() ||
+        audio_version() < AUDIO_VOICE_VERSION)
         return false;
 
     audio_init();
