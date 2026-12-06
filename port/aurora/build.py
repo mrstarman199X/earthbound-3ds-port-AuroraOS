@@ -152,7 +152,7 @@ def main() -> int:
            "-o", str(args.output.resolve()), "-O", "3"]
     for include in includes:
         cmd += ["-I", str(include)]
-    defines = ["USA=1", "EB_EMBEDDED=1", "EB_MAX_FRAME_SKIP=30",
+    defines = ["USA=1", "EB_EMBEDDED=1", "EB_MAX_FRAME_SKIP=0",
                "EB_PPU_FORCE_SPEED_OPT=1", "EB_PPU_BG_ROW_CACHE=1",
                "EB_PPU_OBJ_BUCKET=1", "EB_PPU_TILE_CACHE_BITS=9",
                "EB_ENABLE_AUDIO=1", "EB_AURORA_AUDIO=1",
