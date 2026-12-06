@@ -606,9 +606,27 @@ void dsp_write(Dsp* dsp, uint8_t adr, uint8_t val) {
 }
 
 void dsp_getSamples(Dsp* dsp, int16_t* sampleData, int samplesPerFrame) {
-  // resample from 534 / 641 samples per frame to wanted value
-  float wantedSamples = (dsp->apu->palTiming ? 641.0 : 534.0);
-  double adder = wantedSamples / samplesPerFrame;
+  /* The AuroraOS NTSC path requests exactly 534 samples from the 534-sample
+   * SPC frame. In that case the historical resampler is a 1:1 ring copy:
+   * avoid 534 double-precision position updates and per-sample index math.
+   * Split at the ring boundary so both copies remain contiguous. */
+  const int wantedSamples = dsp->apu->palTiming ? 641 : 534;
+  if (samplesPerFrame == wantedSamples) {
+    int start = (dsp->sampleOffset - samplesPerFrame) & 0x3ff;
+    int first = 0x400 - start;
+    if (first > samplesPerFrame)
+      first = samplesPerFrame;
+    memcpy(sampleData, &dsp->sampleBuffer[start * 2],
+           (size_t)first * 2 * sizeof(int16_t));
+    if (first < samplesPerFrame) {
+      memcpy(sampleData + first * 2, dsp->sampleBuffer,
+             (size_t)(samplesPerFrame - first) * 2 * sizeof(int16_t));
+    }
+    return;
+  }
+
+  /* PAL / non-native output rates retain the original resampling behavior. */
+  double adder = (double)wantedSamples / samplesPerFrame;
   double location = dsp->sampleOffset - wantedSamples;
   for(int i = 0; i < samplesPerFrame; i++) {
     sampleData[i * 2] = dsp->sampleBuffer[(((int) location) & 0x3ff) * 2];
