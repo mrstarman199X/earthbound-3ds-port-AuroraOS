@@ -179,11 +179,8 @@ static void earthbound_window(int x, int y, int w, int h) {
             break;
         }
     }
-    if (!loaded) {
-        rect(x, y, w, h, 0x202038u);
-        outline(x, y, w, h, 0xB8B8D8u);
-        return;
-    }
+    /* Do not substitute generic UI if the authentic border tiles are absent. */
+    if (!loaded) return;
 
     rect(x + 8, y + 8, w - 16, h - 16, snes_color(ppu.cgram[28]));
     snes_tile(x, y, 0x10, false, false);
@@ -201,38 +198,13 @@ static void earthbound_window(int x, int y, int w, int h) {
 }
 
 static void draw_tabs(void) {
-    const int tab_w = BOTTOM_W / PAGE_COUNT;
+    const int tab_w = (BOTTOM_W - 16) / PAGE_COUNT;
     for (int i = 0; i < PAGE_COUNT; ++i) {
-        int x = i * tab_w;
-        uint32_t fill = (i == active_page) ? 0x55557Du : 0x25253Au;
-        rect(x + 2, 5, tab_w - 4, 25, fill);
-        outline(x + 2, 5, tab_w - 4, 25,
-                (i == active_page) ? 0xE8E8FFu : 0x777799u);
-        ascii_string(x + 8, 11, page_titles[i], FONT_ID_TINY, 0xFFFFFFu);
+        int x = 8 + i * tab_w;
+        earthbound_window(x, 6, tab_w - 2, 26);
+        ascii_string(x + 5, 15, page_titles[i], FONT_ID_TINY,
+                     (i == active_page) ? 0xFFFFFFu : 0xC8C8D8u);
     }
-}
-
-static void draw_controller(void) {
-    /* Compact touch controls: the physical buttons remain fully supported. */
-    earthbound_window(8, 178, 112, 56);
-    rect(47, 184, 34, 14, 0x555577u);
-    rect(47, 215, 34, 14, 0x555577u);
-    rect(25, 199, 34, 14, 0x555577u);
-    rect(69, 199, 34, 14, 0x555577u);
-    ascii_string(59, 186, "^", FONT_ID_TINY, 0xFFFFFFu);
-    ascii_string(59, 217, "v", FONT_ID_TINY, 0xFFFFFFu);
-    ascii_string(35, 201, "<", FONT_ID_TINY, 0xFFFFFFu);
-    ascii_string(82, 201, ">", FONT_ID_TINY, 0xFFFFFFu);
-
-    earthbound_window(200, 178, 112, 56);
-    rect(218, 187, 35, 18, 0x315A83u);
-    rect(263, 187, 35, 18, 0x8B3C45u);
-    rect(218, 209, 35, 18, 0x46734Au);
-    rect(263, 209, 35, 18, 0x80643Au);
-    ascii_string(231, 192, "X", FONT_ID_TINY, 0xFFFFFFu);
-    ascii_string(276, 192, "Y", FONT_ID_TINY, 0xFFFFFFu);
-    ascii_string(231, 214, "B", FONT_ID_TINY, 0xFFFFFFu);
-    ascii_string(276, 214, "A", FONT_ID_TINY, 0xFFFFFFu);
 }
 
 static void draw_status(void) {
@@ -311,13 +283,11 @@ static void draw_battle(void) {
     };
     ascii_string(13, 40, "BATTLE COMMANDS", FONT_ID_TINY, 0xFFF0A0u);
     for (int i = 0; i < 6; ++i) {
-        int x = 16 + (i % 3) * 99;
-        int y = 65 + (i / 3) * 42;
-        rect(x, y, 88, 30, 0x30304Au);
-        outline(x, y, 88, 30, 0x8888AAu);
-        ascii_string(x + 8, y + 9, commands[i], FONT_ID_TINY, 0xFFFFFFu);
+        int x = 14 + (i % 2) * 146;
+        int y = 62 + (i / 2) * 31;
+        earthbound_window(x, y, 140, 27);
+        ascii_string(x + 10, y + 9, commands[i], FONT_ID_TINY, 0xFFFFFFu);
     }
-    ascii_string(14, 155, "TOUCH CONTROLS BELOW", FONT_ID_TINY, 0xC8C8D8u);
 }
 
 static void draw_map(void) {
@@ -354,9 +324,8 @@ void aurora_bottom_render(void) {
     render_divider = 0;
     bottom_dirty = false;
 
-    rect(0, 0, BOTTOM_W, BOTTOM_H, 0x11111Du);
+    rect(0, 0, BOTTOM_W, BOTTOM_H, snes_color(ppu.cgram[28]));
     earthbound_window(5, 3, BOTTOM_W - 10, 234);
-    earthbound_window(8, 35, BOTTOM_W - 16, 132);
     draw_tabs();
 
     switch (active_page) {
@@ -367,39 +336,21 @@ void aurora_bottom_render(void) {
     default:          draw_status(); break;
     }
 
-    draw_controller();
     gfx_mark(SCREEN_BOTTOM);
 }
 
 uint16_t aurora_bottom_touch(void) {
     int x, y;
-    if (!hid_touch_held())
+    if (!hid_touch_down())
         return 0;
     x = hid_touch_x();
     y = hid_touch_y();
-    if (x < 0 || x >= BOTTOM_W || y < 0 || y >= BOTTOM_H)
+    if (x < 8 || x >= BOTTOM_W - 8 || y < 6 || y > 32)
         return 0;
 
-    if (hid_touch_down() && y >= 4 && y <= 32) {
-        active_page = (uint8_t)(x / (BOTTOM_W / PAGE_COUNT));
-        if (active_page >= PAGE_COUNT) active_page = PAGE_COUNT - 1;
-        bottom_dirty = true;
-        return 0;
-    }
-
-    if (y < 180)
-        return 0;
-
-    if (x < 125) {
-        if (y < 199) return PAD_UP;
-        if (y > 216) return PAD_DOWN;
-        if (x < 48) return PAD_LEFT;
-        if (x > 80) return PAD_RIGHT;
-        return PAD_A;
-    }
-    if (x >= 205) {
-        if (y < 208) return x < 260 ? PAD_X : PAD_Y;
-        return x < 260 ? PAD_B : PAD_A;
-    }
+    /* Touch only changes the information page; it never injects game buttons. */
+    active_page = (uint8_t)((x - 8) / ((BOTTOM_W - 16) / PAGE_COUNT));
+    if (active_page >= PAGE_COUNT) active_page = PAGE_COUNT - 1;
+    bottom_dirty = true;
     return 0;
 }
