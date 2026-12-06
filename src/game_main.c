@@ -166,7 +166,7 @@ static int debug_format_tenths(char *buf, int size, uint32_t tenths) {
 
 /* Cached overlay text, computed once at frame start */
 #ifdef EB_PPU_PROFILE
-#define FPS_OVERLAY_BASE_LINES 13
+#define FPS_OVERLAY_BASE_LINES 18
 #else
 #define FPS_OVERLAY_BASE_LINES 9
 #endif
@@ -231,7 +231,7 @@ static int fps_overlay_timing_lines(void) {
     snprintf(fps_overlay.lines[n], sizeof(fps_overlay.lines[0]), "IDL %s", vbuf);
     fps_overlay.colors[n++] = PIXEL_RGB(0x88, 0x88, 0x88);
     debug_format_tenths(vbuf, sizeof(vbuf), game10);
-    snprintf(fps_overlay.lines[n], sizeof(fps_overlay.lines[0]), "GAM %s", vbuf);
+    snprintf(fps_overlay.lines[n], sizeof(fps_overlay.lines[0]), "GME %s", vbuf);
     fps_overlay.colors[n++] = PIXEL_RGB(0xFF, 0xFF, 0x00);
     debug_format_tenths(vbuf, sizeof(vbuf), input10);
     snprintf(fps_overlay.lines[n], sizeof(fps_overlay.lines[0]), "INP %s", vbuf);
