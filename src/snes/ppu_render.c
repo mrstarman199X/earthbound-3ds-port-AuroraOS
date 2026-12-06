@@ -380,8 +380,8 @@ static __attribute__((noinline)) void decode_8bpp_row(const uint8_t *tile_data, 
     high1 = (high1 | (high1 << 4)) & 0x0F0F0F0Fu;
 
     typedef uint32_t __attribute__((may_alias)) u32_alias;
-    ((u32_alias *)out_indices)[0] = low0 | (high0 << 4);
-    ((u32_alias *)out_indices)[1] = low1 | (high1 << 4);
+    ((u32_alias *)out_indices)[0] = __builtin_bswap32(low1 | (high1 << 4));
+    ((u32_alias *)out_indices)[1] = __builtin_bswap32(low0 | (high0 << 4));
 }
 
 /* Colour of byte k (pixel k) of a decoded 2bpp/4bpp row word w. Indexes pal
