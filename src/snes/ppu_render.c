@@ -2595,9 +2595,12 @@ void PPU_HOT_FUNC(ppu_render_frame_ex)(int ctx_id, int y_start, int y_end,
 
     uint8_t brightness = ppu.inidisp & 0x0F;
 
-    /* Invalidate tile row cache for this context — VRAM may have changed. */
-    memset(tile_cache, 0xFF,
-           (CTX_TILE_CACHE_MASK(ctx_id) + 1) * sizeof(TileRowCacheEntry));
+    /* Invalidate only cache keys. The decoded indices/opaque flag are
+     * overwritten on every miss, so clearing the full 12-byte entries wastes
+     * stores and cache bandwidth each frame. */
+    int tile_cache_count = CTX_TILE_CACHE_MASK(ctx_id) + 1;
+    for (int i = 0; i < tile_cache_count; ++i)
+        tile_cache[i].key = TILE_CACHE_EMPTY;
 
     /* Shadow palette and OBJ buckets: built by ppu_prepare_frame() before
      * this call. In single-core mode, ppu_render_frame() calls it
