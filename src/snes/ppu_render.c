@@ -1572,9 +1572,27 @@ static bool gutter_edge_inside(int win, int edge, int k, int t)
     }
 }
 
-/* floor(n / d) for d > 0. */
+/* floor(n / d) for d > 0. Gutter slopes probe at most eight rows;
+ * reciprocal multiplies avoid ARM946E-S's software integer divide. */
 static int gutter_floor_div(int n, int d)
 {
+    static const uint32_t reciprocal[9] = {
+        0, 65536, 32768, 21845, 16384, 13107, 10922, 9362, 8192
+    };
+    if (d > 0 && d <= 8) {
+        uint32_t magnitude = n < 0 ? (uint32_t)(-n) : (uint32_t)n;
+        uint32_t divisor = (uint32_t)d;
+        uint32_t quotient = (magnitude * reciprocal[d]) >> 16;
+        uint32_t remainder = magnitude - quotient * divisor;
+        if (remainder >= divisor) {
+            quotient++;
+            remainder -= divisor;
+        }
+        /* floor(-a/d) is -ceil(a/d), unlike C's truncation toward zero. */
+        if (n < 0 && remainder)
+            quotient++;
+        return n < 0 ? -(int)quotient : (int)quotient;
+    }
     return n >= 0 ? n / d : -((-n + d - 1) / d);
 }
 
