@@ -29,6 +29,8 @@ static uint8_t active_page;
 static uint8_t selected_character = 1;
 static bool bottom_dirty = true;
 static unsigned render_divider;
+static uint8_t inventory_page;
+static uint8_t selected_item_row;
 
 static const char *const page_titles[PAGE_COUNT] = {
     "STATUS", "GOODS", "PSI", "BATTLE", "MAP"
@@ -200,51 +202,72 @@ static void draw_tabs(void) {
     }
 }
 
+static void draw_character_tabs(void) {
+    unsigned count = game_state.player_controlled_party_count;
+    if (count > TOTAL_PARTY_COUNT) count = TOTAL_PARTY_COUNT;
+    if (!count) return;
+    const int tab_w = (BOTTOM_W - 24) / (int)count;
+    int shown = 0;
+    for (unsigned i = 0; i < count; ++i) {
+        uint8_t id = game_state.player_controlled_party_members[i];
+        if (id < 1 || id > PLAYER_CHAR_COUNT) continue;
+        int x = 12 + shown * tab_w;
+        earthbound_window(x, 35, tab_w - 3, 22);
+        eb_string(x + 6, 42, party_characters[id - 1].name, 5,
+                  FONT_ID_TINY, id == selected_character ? 0xFFF0A0u : 0xFFFFFFu);
+        shown++;
+    }
+}
+
 static void draw_status(void) {
-    ascii_string(13, 40, "PARTY STATUS", FONT_ID_TINY, 0xFFF0A0u);
+    ascii_string(13, 62, "PARTY STATUS", FONT_ID_TINY, 0xFFF0A0u);
     int row = 0;
     for (unsigned i = 0; i < game_state.party_count &&
                          i < TOTAL_PARTY_COUNT && row < 4; ++i) {
         uint8_t id = game_state.party_members[i];
         if (id < 1 || id > PLAYER_CHAR_COUNT) continue;
         CharStruct *ch = &party_characters[id - 1];
-        int y = 57 + row * 28;
+        int y = 78 + row * 35;
         eb_string(14, y, ch->name, 5, FONT_ID_NORMAL, 0xFFFFFFu);
-        number_at(100, y + 3, "LV", ch->level);
-        number_at(151, y + 3, "HP", ch->current_hp);
-        number_at(225, y + 3, "PP", ch->current_pp);
+        number_at(92, y + 2, "LV", ch->level);
+        number_at(142, y + 2, "HP", ch->current_hp);
+        number_at(213, y + 2, "PP", ch->current_pp);
+        number_at(142, y + 15, "/", ch->max_hp);
+        number_at(213, y + 15, "/", ch->max_pp);
         row++;
     }
     if (!row)
-        ascii_string(14, 65, "WAITING FOR PARTY", FONT_ID_TINY, 0xC8C8D8u);
+        ascii_string(14, 82, "WAITING FOR PARTY", FONT_ID_TINY, 0xC8C8D8u);
 }
 
 static void draw_items(void) {
     uint8_t id = selected_character;
     if (id < 1 || id > PLAYER_CHAR_COUNT) id = first_party_character();
-    ascii_string(13, 40, "INVENTORY", FONT_ID_TINY, 0xFFF0A0u);
-    eb_string(112, 40, party_characters[id - 1].name, 5,
+    ascii_string(13, 62, "INVENTORY", FONT_ID_TINY, 0xFFF0A0u);
+    eb_string(112, 62, party_characters[id - 1].name, 5,
               FONT_ID_TINY, 0xFFFFFFu);
 
     if (!ensure_item_config()) {
-        ascii_string(14, 65, "ITEM DATA UNAVAILABLE", FONT_ID_TINY, 0xFFAAAAu);
+        ascii_string(14, 84, "ITEM DATA UNAVAILABLE", FONT_ID_TINY, 0xFFAAAAu);
         return;
     }
 
     int row = 0;
-    for (unsigned slot = 1; slot <= ITEM_INVENTORY_SIZE && row < 6; ++slot) {
+    for (unsigned slot = 1 + inventory_page * 7; slot <= ITEM_INVENTORY_SIZE && row < 7; ++slot) {
         uint16_t item_id = get_character_item(id, (uint16_t)slot);
         const ItemConfig *item;
         if (!item_id) continue;
         item = get_item_entry(item_id);
         if (!item) continue;
-        ascii_string(14, 57 + row * 17, ">", FONT_ID_TINY, 0xFFF0A0u);
-        eb_string(28, 55 + row * 17, item->name, ITEM_NAME_LEN,
+        ascii_string(14, 82 + row * 18, row == selected_item_row ? ">" : " ", FONT_ID_TINY, 0xFFF0A0u);
+        eb_string(28, 80 + row * 18, item->name, ITEM_NAME_LEN,
                   FONT_ID_TINY, 0xFFFFFFu);
         row++;
     }
     if (!row)
-        ascii_string(14, 65, "NO ITEMS", FONT_ID_TINY, 0xC8C8D8u);
+        ascii_string(14, 84, "NO ITEMS", FONT_ID_TINY, 0xC8C8D8u);
+    ascii_string(18, 211, inventory_page ? "< PREVIOUS" : " ", FONT_ID_TINY, 0xFFF0A0u);
+    ascii_string(218, 211, inventory_page ? " " : "NEXT >", FONT_ID_TINY, 0xFFF0A0u);
 }
 
 static void draw_psi(void) {
@@ -257,52 +280,54 @@ static void draw_psi(void) {
     uint8_t id = selected_character;
     if (id < 1 || id > PLAYER_CHAR_COUNT) id = first_party_character();
 
-    ascii_string(13, 40, "PSI COMPANION", FONT_ID_TINY, 0xFFF0A0u);
-    eb_string(150, 40, party_characters[id - 1].name, 5,
+    ascii_string(13, 62, "PSI COMPANION", FONT_ID_TINY, 0xFFF0A0u);
+    eb_string(150, 62, party_characters[id - 1].name, 5,
               FONT_ID_TINY, 0xFFFFFFu);
     for (int i = 0; i < 4; ++i) {
         bool available = check_character_has_psi_ability(
             id, PSI_USE_BATTLE, categories[i]) != 0;
-        ascii_string(20, 60 + i * 24, labels[i], FONT_ID_TINY, 0xFFFFFFu);
-        ascii_string(230, 60 + i * 24, available ? "AVAILABLE" : "---",
+        ascii_string(20, 82 + i * 24, labels[i], FONT_ID_TINY, 0xFFFFFFu);
+        ascii_string(230, 82 + i * 24, available ? "AVAILABLE" : "---",
                      FONT_ID_TINY, available ? 0x9CFFA0u : 0x888899u);
     }
-    ascii_string(14, 155, "OPEN PSI IN GAME TO CAST", FONT_ID_TINY, 0xC8C8D8u);
+    ascii_string(14, 190, "OPEN PSI IN GAME TO CAST", FONT_ID_TINY, 0xC8C8D8u);
 }
 
 static void draw_battle(void) {
     static const char *const commands[] = {
         "FIGHT", "PSI", "GOODS", "DEFEND", "AUTO FIGHT", "RUN"
     };
-    ascii_string(13, 40, "BATTLE COMMANDS", FONT_ID_TINY, 0xFFF0A0u);
+    ascii_string(13, 62, "BATTLE COMMANDS", FONT_ID_TINY, 0xFFF0A0u);
     for (int i = 0; i < 6; ++i) {
         int x = 14 + (i % 2) * 146;
-        int y = 62 + (i / 2) * 31;
+        int y = 82 + (i / 2) * 31;
         earthbound_window(x, y, 140, 27);
         ascii_string(x + 10, y + 9, commands[i], FONT_ID_TINY, 0xFFFFFFu);
     }
 }
 
 static void draw_map(void) {
-    ascii_string(13, 40, "WORLD POSITION", FONT_ID_TINY, 0xFFF0A0u);
-    number_at(18, 70, "X", game_state.leader_x_coord);
-    number_at(160, 70, "Y", game_state.leader_y_coord);
-    ascii_string(18, 105, "PARTY", FONT_ID_TINY, 0xFFF0A0u);
+    ascii_string(13, 62, "WORLD POSITION", FONT_ID_TINY, 0xFFF0A0u);
+    number_at(18, 92, "X", game_state.leader_x_coord);
+    number_at(160, 92, "Y", game_state.leader_y_coord);
+    ascii_string(18, 128, "PARTY", FONT_ID_TINY, 0xFFF0A0u);
     for (unsigned i = 0; i < game_state.party_count &&
                          i < TOTAL_PARTY_COUNT && i < 4; ++i) {
         uint8_t id = game_state.party_members[i];
         if (id >= 1 && id <= PLAYER_CHAR_COUNT)
-            eb_string(18 + (int)i * 70, 126,
+            eb_string(18 + (int)i * 70, 149,
                       party_characters[id - 1].name, 5,
                       FONT_ID_TINY, 0xFFFFFFu);
     }
-    ascii_string(18, 155, "WORLD MAP COMPANION", FONT_ID_TINY, 0xC8C8D8u);
+    ascii_string(18, 190, "WORLD MAP COMPANION", FONT_ID_TINY, 0xC8C8D8u);
 }
 
 void aurora_bottom_init(void) {
     bottom_fb = gfx_framebuffer(SCREEN_BOTTOM);
     active_page = PAGE_STATUS;
     selected_character = first_party_character();
+    inventory_page = 0;
+    selected_item_row = 0;
     bottom_dirty = true;
     render_divider = 0;
 }
@@ -320,6 +345,7 @@ void aurora_bottom_render(void) {
     rect(0, 0, BOTTOM_W, BOTTOM_H, snes_color(ppu.cgram[28]));
     earthbound_window(5, 3, BOTTOM_W - 10, 234);
     draw_tabs();
+    draw_character_tabs();
 
     switch (active_page) {
     case PAGE_ITEMS:  draw_items(); break;
@@ -338,12 +364,41 @@ uint16_t aurora_bottom_touch(void) {
         return 0;
     x = hid_touch_x();
     y = hid_touch_y();
-    if (x < 8 || x >= BOTTOM_W - 8 || y < 6 || y > 32)
+    if (y >= 6 && y <= 32 && x >= 8 && x < BOTTOM_W - 8) {
+        /* The touch panel is a companion display: taps never inject game keys. */
+        active_page = (uint8_t)((x - 8) / ((BOTTOM_W - 16) / PAGE_COUNT));
+        if (active_page >= PAGE_COUNT) active_page = PAGE_COUNT - 1;
+        bottom_dirty = true;
         return 0;
+    }
 
-    /* Touch only changes the information page; it never injects game buttons. */
-    active_page = (uint8_t)((x - 8) / ((BOTTOM_W - 16) / PAGE_COUNT));
-    if (active_page >= PAGE_COUNT) active_page = PAGE_COUNT - 1;
-    bottom_dirty = true;
+    if (y >= 35 && y <= 58) {
+        unsigned count = game_state.player_controlled_party_count;
+        if (count > TOTAL_PARTY_COUNT) count = TOTAL_PARTY_COUNT;
+        if (count) {
+            unsigned tab_w = (BOTTOM_W - 24) / count;
+            unsigned index = (unsigned)(x > 12 ? x - 12 : 0) / tab_w;
+            if (index < count) {
+                uint8_t id = game_state.player_controlled_party_members[index];
+                if (id >= 1 && id <= PLAYER_CHAR_COUNT) {
+                    selected_character = id;
+                    inventory_page = 0;
+                    selected_item_row = 0;
+                    bottom_dirty = true;
+                }
+            }
+        }
+        return 0;
+    }
+
+    if (active_page == PAGE_ITEMS && y >= 194 && y <= 232) {
+        inventory_page = (x < BOTTOM_W / 2) ? 0 : 1;
+        selected_item_row = 0;
+        bottom_dirty = true;
+    } else if (active_page == PAGE_ITEMS && y >= 80 && y < 194) {
+        selected_item_row = (uint8_t)((y - 80) / 18);
+        if (selected_item_row > 6) selected_item_row = 6;
+        bottom_dirty = true;
+    }
     return 0;
 }
