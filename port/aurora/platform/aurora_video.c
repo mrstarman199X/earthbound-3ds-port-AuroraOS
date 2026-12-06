@@ -139,7 +139,7 @@ static void video_present_normal(void) {
             for (int x = tile_x; x < tile_x_end; ++x) {
                 uint8_t *dst = top_pixels +
                     (((size_t)(EB_DISPLAY_X + x) * SCREEN_HEIGHT) +
-                     (SCREEN_HEIGHT - 1 - EB_DISPLAY_Y)) * 3;
+                     (SCREEN_HEIGHT - 1 - (EB_DISPLAY_Y + tile_y))) * 3;
                 const uint16_t *src = &frame_pixels[tile_y * EB_DISPLAY_WIDTH + x];
                 for (int y = tile_y; y < tile_y_end; ++y) {
                     uint32_t rgb = expand_pixel(*src);
