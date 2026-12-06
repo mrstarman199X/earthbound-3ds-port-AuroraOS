@@ -18,7 +18,7 @@ static uint8_t *top_pixels;
 #define EB_TRANSPOSE_TILE_W 16
 #define EB_TRANSPOSE_TILE_H 8
 
-static pixel_t frame_pixels[EB_DISPLAY_WIDTH * EB_DISPLAY_HEIGHT];
+static pixel_t frame_pixels[EB_DISPLAY_WIDTH * EB_DISPLAY_HEIGHT] __attribute__((aligned(32)));
 static bool crt_intro_active;
 static uint16_t crt_row_scale[EB_DISPLAY_HEIGHT];
 static uint16_t crt_col_scale[EB_DISPLAY_WIDTH];
@@ -194,9 +194,9 @@ void platform_video_end_frame(void) {
                         int ox = x - (EB_DISPLAY_WIDTH / 2);
                         int oy = y - (EB_DISPLAY_HEIGHT / 2);
                         int sx = (EB_DISPLAY_WIDTH / 2) +
-                                 ((ox * (int)crt_row_scale[y]) >> 8);
+                                 ((ox * (int)crt_col_scale[x]) >> 8);
                         int sy = (EB_DISPLAY_HEIGHT / 2) +
-                                 ((oy * (int)crt_col_scale[x]) >> 8);
+                                 ((oy * (int)crt_row_scale[y]) >> 8);
                         if (sx < 0) sx = 0;
                         if (sx >= EB_DISPLAY_WIDTH) sx = EB_DISPLAY_WIDTH - 1;
                         if (sy < 0) sy = 0;
