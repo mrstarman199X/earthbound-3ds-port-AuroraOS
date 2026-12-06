@@ -221,9 +221,25 @@ static int clip16(int val) {
   return (int16_t) (val & 0xffff);
 }
 
+/* ARM946E-S has no hardware integer divider. This reciprocal table is
+ * floor(2^16 / rateValues[rate]); the DSP counter plus its phase offset is
+ * at most 31760, so the 32-bit product cannot overflow. The estimate is at
+ * most one low; one remainder correction makes the test exact. */
+static const uint32_t rateReciprocals[32] = {
+  0, 32, 42, 51, 64, 85, 102, 128,
+  170, 204, 256, 341, 409, 512, 682, 819,
+  1024, 1365, 1638, 2048, 2730, 3276, 4096, 5461,
+  6553, 8192, 10922, 13107, 16384, 21845, 32768, 65536
+};
+
 static bool dsp_checkCounter(Dsp* dsp, int rate) {
-  if(rate == 0) return false;
-  return ((dsp->counter + rateOffsets[rate]) % rateValues[rate]) == 0;
+  if (rate == 0) return false;
+  uint32_t divisor = (uint32_t)rateValues[rate];
+  uint32_t value = dsp->counter + (uint32_t)rateOffsets[rate];
+  uint32_t quotient = (value * rateReciprocals[rate]) >> 16;
+  uint32_t remainder = value - quotient * divisor;
+  if (remainder >= divisor) remainder -= divisor;
+  return remainder == 0;
 }
 
 static void dsp_handleEcho(Dsp* dsp) {
