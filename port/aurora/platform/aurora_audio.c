@@ -18,13 +18,14 @@ static unsigned audio_pending_frames;
 static int audio_voice_supported;
 static int16_t stereo_batch[EB_AUDIO_SAMPLES * 2];
 
-bool platform_audio_init(void) {
-    /* The app may be launched before AuroraOS has brought up its audio core.
-     * Boot the core here rather than silently leaving the game muted. */
-    if (!app_from_home())
-        return false;
-    if (!app_core())
-        return false;
+/* AuroraOS may not have its audio core ready during the app's first
+ * startup call. Retry from the frame pump so a transient early failure does
+ * not leave the game permanently silent for the whole session. */
+static int audio_try_start(void) {
+    if (audio_started)
+        return 1;
+    if (!app_from_home() || !app_core())
+        return 0;
 
     /* Voice playback was added after the original PCM command. Keep the
      * older PCM path available for AuroraOS cores predating voice support. */
@@ -32,15 +33,19 @@ bool platform_audio_init(void) {
     audio_init();
     if (!audio_engine_ready()) {
         audio_shutdown();
-        return false;
+        return 0;
     }
     audio_pending_frames = 0;
     audio_started = 1;
-    return true;
+    return 1;
+}
+
+bool platform_audio_init(void) {
+    return audio_try_start() != 0;
 }
 
 void platform_audio_pump(void) {
-    if (!audio_started || !app_core())
+    if (!audio_try_start() || !app_core())
         return;
 
     /* Keep the SPC/APU timeline in step with game frames.  Only the final
