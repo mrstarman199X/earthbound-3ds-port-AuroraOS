@@ -147,7 +147,32 @@ void platform_video_end_frame(void) {
                  * column-major RGB24 framebuffer. */
                 const uint16_t *src = &frame_pixels[tile_y * EB_DISPLAY_WIDTH + x];
                 for (int y = tile_y; y < tile_y_end; ++y) {
-                    uint32_t rgb = expand_pixel(*src);
+                    uint16_t px = *src;
+                    if (crt_intro_active) {
+                        int ox = x - (EB_DISPLAY_WIDTH / 2);
+                        int oy = y - (EB_DISPLAY_HEIGHT / 2);
+                        int sx = (EB_DISPLAY_WIDTH / 2) +
+                                 ((ox * (int)crt_row_scale[y]) >> 8);
+                        int sy = (EB_DISPLAY_HEIGHT / 2) +
+                                 ((oy * (int)crt_col_scale[x]) >> 8);
+                        if (sx < 0) sx = 0;
+                        if (sx >= EB_DISPLAY_WIDTH) sx = EB_DISPLAY_WIDTH - 1;
+                        if (sy < 0) sy = 0;
+                        if (sy >= EB_DISPLAY_HEIGHT) sy = EB_DISPLAY_HEIGHT - 1;
+                        px = frame_pixels[sy * EB_DISPLAY_WIDTH + sx];
+                    }
+                    uint32_t rgb = expand_pixel(px);
+                    if (crt_intro_active) {
+                        /* Scanline shadow plus gentle edge falloff. */
+                        unsigned shade = ((y & 1) ? 218u : 256u);
+                        int edge_x = x < EB_DISPLAY_WIDTH - 1 - x ? x : EB_DISPLAY_WIDTH - 1 - x;
+                        int edge_y = y < EB_DISPLAY_HEIGHT - 1 - y ? y : EB_DISPLAY_HEIGHT - 1 - y;
+                        if (edge_x < 36) shade = shade * (220u + (unsigned)edge_x) / 256u;
+                        if (edge_y < 24) shade = shade * (232u + (unsigned)edge_y) / 256u;
+                        rgb = (((rgb & 0xFFu) * shade / 256u)) |
+                              (((((rgb >> 8) & 0xFFu) * shade / 256u)) << 8) |
+                              (((((rgb >> 16) & 0xFFu) * shade / 256u)) << 16);
+                    }
                     dst[0] = (uint8_t)rgb;
                     dst[1] = (uint8_t)(rgb >> 8);
                     dst[2] = (uint8_t)(rgb >> 16);
