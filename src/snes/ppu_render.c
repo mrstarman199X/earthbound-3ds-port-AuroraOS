@@ -350,26 +350,38 @@ static __attribute__((noinline)) void decode_8bpp_row(const uint8_t *tile_data, 
     const uint8_t *bp23 = tile_data + 16 + row * 2;
     const uint8_t *bp45 = tile_data + 32 + row * 2;
     const uint8_t *bp67 = tile_data + 48 + row * 2;
-    uint8_t b0 = bp01[0], b1 = bp01[1];
-    uint8_t b2 = bp23[0], b3 = bp23[1];
-    uint8_t b4 = bp45[0], b5 = bp45[1];
-    uint8_t b6 = bp67[0], b7 = bp67[1];
-    out_indices[0] = (b0 >> 7)       | ((b1 >> 6) & 2) | ((b2 >> 5) & 4) | ((b3 >> 4) & 8)
-                   | ((b4 >> 3) & 0x10) | ((b5 >> 2) & 0x20) | ((b6 >> 1) & 0x40) | (b7 & 0x80);
-    out_indices[1] = ((b0 >> 6) & 1) | ((b1 >> 5) & 2) | ((b2 >> 4) & 4) | ((b3 >> 3) & 8)
-                   | ((b4 >> 2) & 0x10) | ((b5 >> 1) & 0x20) | (b6 & 0x40) | ((b7 << 1) & 0x80);
-    out_indices[2] = ((b0 >> 5) & 1) | ((b1 >> 4) & 2) | ((b2 >> 3) & 4) | ((b3 >> 2) & 8)
-                   | ((b4 >> 1) & 0x10) | (b5 & 0x20) | ((b6 << 1) & 0x40) | ((b7 << 2) & 0x80);
-    out_indices[3] = ((b0 >> 4) & 1) | ((b1 >> 3) & 2) | ((b2 >> 2) & 4) | ((b3 >> 1) & 8)
-                   | (b4 & 0x10) | ((b5 << 1) & 0x20) | ((b6 << 2) & 0x40) | ((b7 << 3) & 0x80);
-    out_indices[4] = ((b0 >> 3) & 1) | ((b1 >> 2) & 2) | ((b2 >> 1) & 4) | (b3 & 8)
-                   | ((b4 << 1) & 0x10) | ((b5 << 2) & 0x20) | ((b6 << 3) & 0x40) | ((b7 << 4) & 0x80);
-    out_indices[5] = ((b0 >> 2) & 1) | ((b1 >> 1) & 2) | (b2 & 4) | ((b3 << 1) & 8)
-                   | ((b4 << 2) & 0x10) | ((b5 << 3) & 0x20) | ((b6 << 4) & 0x40) | ((b7 << 5) & 0x80);
-    out_indices[6] = ((b0 >> 1) & 1) | (b1 & 2) | ((b2 << 1) & 4) | ((b3 << 2) & 8)
-                   | ((b4 << 3) & 0x10) | ((b5 << 4) & 0x20) | ((b6 << 5) & 0x40) | ((b7 << 6) & 0x80);
-    out_indices[7] = (b0 & 1) | ((b1 << 1) & 2) | ((b2 << 2) & 4) | ((b3 << 3) & 8)
-                   | ((b4 << 4) & 0x10) | ((b5 << 5) & 0x20) | ((b6 << 6) & 0x40) | ((b7 << 7) & 0x80);
+
+    /* Decode all eight bitplanes with the same parallel bit-spread LUT used
+     * by the 4bpp path. The lower four planes form each pixel's low nibble;
+     * the upper four form its high nibble. This replaces 64 scalar
+     * shift/mask/OR operations per tile row with eight LUT reads and two
+     * parallel nibble-expansion sequences. */
+    uint32_t low = spread_nyb[bp01[0]]
+                 | (spread_nyb[bp01[1]] << 1)
+                 | (spread_nyb[bp23[0]] << 2)
+                 | (spread_nyb[bp23[1]] << 3);
+    uint32_t high = spread_nyb[bp45[0]]
+                  | (spread_nyb[bp45[1]] << 1)
+                  | (spread_nyb[bp67[0]] << 2)
+                  | (spread_nyb[bp67[1]] << 3);
+
+    uint32_t low0 = low & 0xFFFFu;
+    low0 = (low0 | (low0 << 8)) & 0x00FF00FFu;
+    low0 = (low0 | (low0 << 4)) & 0x0F0F0F0Fu;
+    uint32_t high0 = high & 0xFFFFu;
+    high0 = (high0 | (high0 << 8)) & 0x00FF00FFu;
+    high0 = (high0 | (high0 << 4)) & 0x0F0F0F0Fu;
+
+    uint32_t low1 = low >> 16;
+    low1 = (low1 | (low1 << 8)) & 0x00FF00FFu;
+    low1 = (low1 | (low1 << 4)) & 0x0F0F0F0Fu;
+    uint32_t high1 = high >> 16;
+    high1 = (high1 | (high1 << 8)) & 0x00FF00FFu;
+    high1 = (high1 | (high1 << 4)) & 0x0F0F0F0Fu;
+
+    typedef uint32_t __attribute__((may_alias)) u32_alias;
+    ((u32_alias *)out_indices)[0] = low0 | (high0 << 4);
+    ((u32_alias *)out_indices)[1] = low1 | (high1 << 4);
 }
 
 /* Colour of byte k (pixel k) of a decoded 2bpp/4bpp row word w. Indexes pal
