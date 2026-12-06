@@ -141,7 +141,7 @@ def main() -> int:
         generated,
     ]
     cmd = [sys.executable, str(aurcc), "build", *map(str, sources),
-           "-o", str(args.output.resolve()), "-O", "3"]
+           "-o", str(args.output.resolve()), "-O", "2"]
     for include in includes:
         cmd += ["-I", str(include)]
     for define in ("USA=1", "EB_EMBEDDED=1", "EB_MAX_FRAME_SKIP=30",
