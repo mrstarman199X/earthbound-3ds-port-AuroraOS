@@ -61,13 +61,6 @@ static void rect(int x, int y, int w, int h, uint32_t rgb) {
     }
 }
 
-static void outline(int x, int y, int w, int h, uint32_t rgb) {
-    rect(x, y, w, 2, rgb);
-    rect(x, y + h - 2, w, 2, rgb);
-    rect(x, y + 2, 2, h - 4, rgb);
-    rect(x + w - 2, y + 2, 2, h - 4, rgb);
-}
-
 static void eb_char(int x, int y, uint8_t code, uint8_t font_id,
                     uint32_t color) {
     uint8_t idx, width, height;
@@ -319,7 +312,7 @@ void aurora_bottom_render(void) {
         bottom_fb = gfx_framebuffer(SCREEN_BOTTOM);
     if (!bottom_fb)
         return;
-    if (!bottom_dirty && ++render_divider < 8)
+    if (!bottom_dirty && ++render_divider < 24)
         return;
     render_divider = 0;
     bottom_dirty = false;
