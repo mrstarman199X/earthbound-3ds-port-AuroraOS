@@ -300,8 +300,9 @@ static void dsp_cycleChannel(Dsp* dsp, int ch) {
   dsp->channel[ch].brrHeader = dsp->apu->ram[dsp->channel[ch].decodeOffset];
   uint16_t sampleAdr = 0;
   bool sampleAdr_valid = false;
+  bool starting = dsp->channel[ch].startDelay > 0;
   // handle starting of sample
-  if(dsp->channel[ch].startDelay > 0) {
+  if(starting) {
     if(dsp->channel[ch].startDelay == 5) {
       // first keyed on: the first directory pair is the sample start address
       uint16_t samplePointer = dsp->dirPage + 4 * dsp->channel[ch].srcn;
@@ -362,7 +363,10 @@ static void dsp_cycleChannel(Dsp* dsp, int ch) {
         if (!sampleAdr_valid) {
           /* A looping BRR block uses the second directory pair. */
           uint16_t samplePointer =
-              dsp->dirPage + 4 * dsp->channel[ch].srcn + 2;
+              dsp->dirPage + 4 * dsp->channel[ch].srcn;
+          /* The original path uses the first directory pair while a key-on
+           * delay is active, and the loop pair once the voice is running. */
+          if (!starting) samplePointer += 2;
           sampleAdr = dsp->apu->ram[samplePointer] |
                       (dsp->apu->ram[(samplePointer + 1) & 0xffff] << 8);
         }
