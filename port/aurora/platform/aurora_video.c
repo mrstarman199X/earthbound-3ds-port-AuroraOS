@@ -140,14 +140,40 @@ static void video_present_normal(void) {
                 uint8_t *dst = top_pixels +
                     (((size_t)(EB_DISPLAY_X + x) * SCREEN_HEIGHT) +
                      (SCREEN_HEIGHT - 1 - (EB_DISPLAY_Y + tile_y))) * 3;
-                const uint16_t *src = &frame_pixels[tile_y * EB_DISPLAY_WIDTH + x];
-                for (int y = tile_y; y < tile_y_end; ++y) {
-                    uint32_t rgb = expand_pixel(*src);
-                    dst[0] = (uint8_t)rgb;
-                    dst[1] = (uint8_t)(rgb >> 8);
-                    dst[2] = (uint8_t)(rgb >> 16);
-                    src += EB_DISPLAY_WIDTH;
-                    dst -= 3;
+                /* Four vertically adjacent RGB24 pixels occupy 12 bytes.
+                 * On Aurora's 400x240 framebuffer the first byte is 4-byte
+                 * aligned for each 4-row group, so pack them into three word
+                 * stores instead of twelve byte stores. The source order is
+                 * reversed because the panel framebuffer stores columns
+                 * bottom-to-top. */
+                for (int y = tile_y; y < tile_y_end; y += 4) {
+                    const uint16_t *src =
+                        &frame_pixels[(y + 3) * EB_DISPLAY_WIDTH + x];
+                    uint8_t *out = top_pixels +
+                        (((size_t)(EB_DISPLAY_X + x) * SCREEN_HEIGHT) +
+                         (SCREEN_HEIGHT - 1 - (EB_DISPLAY_Y + y + 3))) * 3;
+                    uint32_t c0 = expand_pixel(src[0]);
+                    uint32_t c1 = expand_pixel(src[-EB_DISPLAY_WIDTH]);
+                    uint32_t c2 = expand_pixel(src[-2 * EB_DISPLAY_WIDTH]);
+                    uint32_t c3 = expand_pixel(src[-3 * EB_DISPLAY_WIDTH]);
+
+                    if (((uintptr_t)out & 3u) == 0) {
+                        typedef uint32_t __attribute__((may_alias)) u32_alias;
+                        u32_alias *words = (u32_alias *)out;
+                        words[0] = (c0 & 0x00FFFFFFu) | ((c1 & 0xFFu) << 24);
+                        words[1] = ((c1 >> 8) & 0xFFFFu) | ((c2 & 0xFFFFu) << 16);
+                        words[2] = ((c2 >> 16) & 0xFFu) | (c3 << 8);
+                    } else {
+                        /* Keep a safe path if a future viewport changes the
+                         * alignment assumptions. */
+                        uint32_t colors[4] = {c0, c1, c2, c3};
+                        for (int i = 0; i < 4; ++i) {
+                            out[0] = (uint8_t)colors[i];
+                            out[1] = (uint8_t)(colors[i] >> 8);
+                            out[2] = (uint8_t)(colors[i] >> 16);
+                            out += 3;
+                        }
+                    }
                 }
             }
         }
