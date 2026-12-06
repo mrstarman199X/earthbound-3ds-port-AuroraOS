@@ -1,5 +1,6 @@
 #include "platform/platform.h"
 #include "game_main.h"
+#include "platform/aurora_bottom.h"
 
 bool platform_headless = false;
 bool platform_skip_intro = false;
@@ -14,6 +15,7 @@ int main(void) {
     platform_save_init();
 
     game_init();
+    aurora_bottom_init();
     platform_timer_frame_start();
 
     for (;;)
