@@ -17,6 +17,9 @@ extern AudioState audio_state;
 /* Initialize the audio engine (creates APU, loads SPC700 firmware) */
 void audio_init(void);
 
+/* True only after the dataset table and SPC/APU instance are ready. */
+bool audio_engine_ready(void);
+
 /* Shut down the audio engine */
 void audio_shutdown(void);
 
@@ -69,6 +72,7 @@ typedef struct {
     uint16_t current_music_track;
 } AudioState;
 static inline void audio_init(void) {}
+static inline bool audio_engine_ready(void) { return false; }
 static inline void audio_shutdown(void) {}
 static inline void change_music(uint16_t track_id) { (void)track_id; }
 static inline void audio_set_channels(uint16_t mode) { (void)mode; }
