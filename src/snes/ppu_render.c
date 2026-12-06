@@ -249,7 +249,7 @@ static bool palette_is_linear(void)
 _Static_assert(sizeof(TileRowCacheEntry) == 12, "tile row cache entry must stay 12 bytes");
 
 #if EB_PPU_NUM_RENDER_CONTEXTS == 1
-static TileRowCacheEntry tile_row_cache[1][TILE_CACHE_SIZE];
+static TileRowCacheEntry tile_row_cache[1][TILE_CACHE_SIZE] __attribute__((aligned(32)));
 #define CTX_TILE_CACHE(ctx) tile_row_cache[ctx]
 #endif /* multi-context: in FrameRebuiltBufs, next to the line buffers */
 
