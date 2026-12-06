@@ -1,5 +1,6 @@
 #include "platform/platform.h"
 #include "core/types.h"
+#include "aurora_bottom.h"
 #include <aurora_app.h>
 #include <string.h>
 
@@ -132,6 +133,7 @@ void platform_video_end_frame(void) {
     }
 
     gfx_mark(SCREEN_TOP);
+    aurora_bottom_render();
     gfx_present();
 }
 
