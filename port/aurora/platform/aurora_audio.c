@@ -15,6 +15,7 @@ extern void os_dcache_clean_range(const void *addr, uint32_t len);
 
 static int audio_started;
 static unsigned audio_pending_frames;
+static int audio_voice_supported;
 static int16_t stereo_batch[EB_AUDIO_SAMPLES * 2];
 
 bool platform_audio_init(void) {
@@ -22,12 +23,12 @@ bool platform_audio_init(void) {
      * Boot the core here rather than silently leaving the game muted. */
     if (!app_from_home())
         return false;
-    AudioBoot boot = audio_boot();
-    if (boot == AUDIO_BOOT_FAILED || boot == AUDIO_BOOT_STALE ||
-        !app_core() || !audio_ready() ||
-        audio_version() < AUDIO_VOICE_VERSION)
+    if (!app_core())
         return false;
 
+    /* Voice playback was added after the original PCM command. Keep the
+     * older PCM path available for AuroraOS cores predating voice support. */
+    audio_voice_supported = audio_version() >= AUDIO_VOICE_VERSION;
     audio_init();
     if (!audio_engine_ready()) {
         audio_shutdown();
@@ -63,9 +64,15 @@ void platform_audio_pump(void) {
     /* Flush only the PCM range the ARM11 voice will read. A full cache sync
      * here every two frames needlessly evicts the PPU and game hot paths. */
     os_dcache_clean_range(pcm, EB_AUDIO_SAMPLES * sizeof(int16_t));
-    app_core_post(AUDIO_CMD_VOICE,
-                  0u | AUDIO_VOICE_PCM16 | AUDIO_VOICE_VOL(0x8000u),
-                  AUDIO_PCM_ADDR, EB_AUDIO_SAMPLES * 2u, EB_AUDIO_RATE);
+    if (audio_voice_supported) {
+        app_core_post(AUDIO_CMD_VOICE,
+                      AUDIO_VOICE_PCM16 | AUDIO_VOICE_VOL(0x8000u),
+                      AUDIO_PCM_ADDR, EB_AUDIO_SAMPLES * 2u, EB_AUDIO_RATE);
+    } else {
+        /* Legacy cores read the same shared PCM buffer through AUDIO_CMD_PCM. */
+        app_core_post(AUDIO_CMD_PCM, 0u, EB_AUDIO_SAMPLES,
+                      EB_AUDIO_RATE, 16u);
+    }
     audio_pending_frames = 0;
 }
 
