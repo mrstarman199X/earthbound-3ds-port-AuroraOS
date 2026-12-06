@@ -666,7 +666,7 @@ void emit_tile_run(
 #define EB_PPU_BG_ROW_CACHE 1
 #endif
 #if EB_PPU_BG_ROW_CACHE
-#define BG_ROW_PLAN_MAXCOL 48   /* >= max tile columns across render_width (~42) */
+#define BG_ROW_PLAN_MAXCOL 56   /* covers the 400px Aurora viewport (50 tile columns) */
 typedef struct {
     uint16_t tile_num;
     uint8_t  x_in_tile, pixels, prio_bit, palette;
