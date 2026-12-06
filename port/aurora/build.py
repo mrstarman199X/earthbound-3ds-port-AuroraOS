@@ -140,8 +140,18 @@ def main() -> int:
         aurora / "sdk" / "runtime",
         generated,
     ]
+    # This target is a dual-core ARM11-class handheld with a very small
+    # instruction/data cache. Use whole-program optimization so the compiler
+    # can inline hot PPU/platform call paths across translation units and
+    # discard unused code before the final link.
+    #
+    # -O3 applies to the whole app (the PPU renderer already opts its hottest
+    # functions into O3); LTO lets the optimizer see through the Aurora
+    # platform boundary as well. Keep compile and link in one aurcc invocation
+    # so both stages use the same LTO plugin/toolchain.
     cmd = [sys.executable, str(aurcc), "build", *map(str, sources),
-           "-o", str(args.output.resolve()), "-O", "2"]
+           "-o", str(args.output.resolve()), "-O", "3", "-flto",
+           "-fno-semantic-interposition"]
     for include in includes:
         cmd += ["-I", str(include)]
     for define in ("USA=1", "EB_EMBEDDED=1", "EB_MAX_FRAME_SKIP=30",
