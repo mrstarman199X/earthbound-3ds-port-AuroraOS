@@ -137,9 +137,6 @@ static void video_present_normal(void) {
                 tile_x_end = EB_DISPLAY_WIDTH;
 
             for (int x = tile_x; x < tile_x_end; ++x) {
-                uint8_t *dst = top_pixels +
-                    (((size_t)(EB_DISPLAY_X + x) * SCREEN_HEIGHT) +
-                     (SCREEN_HEIGHT - 1 - (EB_DISPLAY_Y + tile_y))) * 3;
                 /* Four vertically adjacent RGB24 pixels occupy 12 bytes.
                  * On Aurora's 400x240 framebuffer the first byte is 4-byte
                  * aligned for each 4-row group, so pack them into three word
