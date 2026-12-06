@@ -364,6 +364,10 @@ void audio_init(void) {
      * FILE_SELECT_INIT applies the save's sound_setting (audio_set_channels). */
 }
 
+bool audio_engine_ready(void) {
+    return apu != NULL && dataset_table != NULL;
+}
+
 /* SET_AUDIO_CHANNELS (asm/audio/set_num_channels.asm): LOAD_SPC700_DATA of
  * one STEREO_MONO_DATA block, writing the engine's STEREO_MONO_FLAG ($0431):
  * 0 when mode is 0, else 1. The engine centres every voice's pan while the
