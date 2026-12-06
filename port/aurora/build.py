@@ -57,6 +57,32 @@ def ebtools_command() -> str:
     raise RuntimeError("ebtools was not installed; run: python -m pip install -e .")
 
 
+def enable_app_lto(aurcc: Path) -> None:
+    """Enable LTO for every game translation unit and the final app link.
+
+    AuroraOS's SDK driver accepts extra compile flags but does not forward
+    them to its link command. Patch the checked-out SDK copy in the build
+    workspace so GCC actually runs its whole-program optimizer at link time.
+    """
+    source = aurcc.read_text(encoding="utf-8")
+    compile_line = 'flags = APP_CFLAGS + [f"-O{opt}"] + (cflags or [])'
+    link_line = 'run([CC, *ARCH, "-T", LINKER_SCRIPT, "-nostartfiles", "-nostdlib",'
+    if '"-flto"' in source and '"-flto", "-T", LINKER_SCRIPT' in source:
+        return
+    if compile_line not in source or link_line not in source:
+        raise RuntimeError(
+            "AuroraOS aurcc.py changed; cannot safely enable app LTO")
+    source = source.replace(
+        compile_line,
+        'flags = APP_CFLAGS + [f"-O{opt}", "-flto"] + (cflags or [])',
+        1)
+    source = source.replace(
+        link_line,
+        'run([CC, *ARCH, "-flto", "-T", LINKER_SCRIPT, "-nostartfiles", "-nostdlib",',
+        1)
+    aurcc.write_text(source, encoding="utf-8")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--rom", required=True, type=Path,
@@ -75,6 +101,7 @@ def main() -> int:
         parser.error(f"ROM not found: {rom}")
     if not aurcc.is_file():
         parser.error(f"AuroraOS SDK not found at {aurcc}")
+    enable_app_lto(aurcc)
     if not shutil.which("arm-none-eabi-gcc") or not shutil.which("arm-none-eabi-objcopy"):
         parser.error("devkitARM is required (arm-none-eabi-gcc and objcopy on PATH)")
 
@@ -140,14 +167,10 @@ def main() -> int:
         aurora / "sdk" / "runtime",
         generated,
     ]
-    # This target is a dual-core ARM11-class handheld with a very small
-    # instruction/data cache. Use whole-program optimization so the compiler
-    # can inline hot PPU/platform call paths across translation units and
-    # discard unused code before the final link.
-    #
-    # -O3 applies the compiler's strongest supported speed optimization to
-    # the complete app. aurcc owns the toolchain flags; raw GCC linker options
-    # are not accepted by its build subcommand.
+    # The ARM9 is an ARM946E-S with small caches. LTO is enabled in the
+    # checked-out aurcc driver above for both compilation and final linking;
+    # this lets GCC specialize the SPC callback path and inline hot game/PPU
+    # helpers across translation units. -O3 remains the per-file speed level.
     cmd = [sys.executable, str(aurcc), "build", *map(str, sources),
            "-o", str(args.output.resolve()), "-O", "3"]
     for include in includes:
