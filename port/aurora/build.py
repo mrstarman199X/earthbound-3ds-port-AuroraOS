@@ -145,13 +145,11 @@ def main() -> int:
     # can inline hot PPU/platform call paths across translation units and
     # discard unused code before the final link.
     #
-    # -O3 applies to the whole app (the PPU renderer already opts its hottest
-    # functions into O3); LTO lets the optimizer see through the Aurora
-    # platform boundary as well. Keep compile and link in one aurcc invocation
-    # so both stages use the same LTO plugin/toolchain.
+    # -O3 applies the compiler's strongest supported speed optimization to
+    # the complete app. aurcc owns the toolchain flags; raw GCC linker options
+    # are not accepted by its build subcommand.
     cmd = [sys.executable, str(aurcc), "build", *map(str, sources),
-           "-o", str(args.output.resolve()), "-O", "3", "-flto",
-           "-fno-semantic-interposition"]
+           "-o", str(args.output.resolve()), "-O", "3"]
     for include in includes:
         cmd += ["-I", str(include)]
     for define in ("USA=1", "EB_EMBEDDED=1", "EB_MAX_FRAME_SKIP=30",
