@@ -9,6 +9,8 @@
 #include "game/inventory.h"
 #include "game/text.h"
 #include "include/pad.h"
+#include "include/constants.h"
+#include "snes/ppu.h"
 
 enum {
     PAGE_STATUS = 0,
@@ -141,6 +143,63 @@ static uint8_t first_party_character(void) {
     return 1;
 }
 
+
+static uint32_t snes_color(uint16_t c) {
+    uint32_t r = (uint32_t)(c & 31u) * 255u / 31u;
+    uint32_t g = (uint32_t)((c >> 5) & 31u) * 255u / 31u;
+    uint32_t b = (uint32_t)((c >> 10) & 31u) * 255u / 31u;
+    return (r << 16) | (g << 8) | b;
+}
+
+static void snes_tile(int x, int y, unsigned tile, bool flip_h, bool flip_v) {
+    uint32_t base = (uint32_t)VRAM_TEXT_LAYER_TILES * 2u + tile * 16u;
+    if (base + 16u > VRAM_SIZE) return;
+    for (int py = 0; py < 8; ++py) {
+        int sy = flip_v ? 7 - py : py;
+        uint8_t p0 = ppu.vram[base + (unsigned)sy];
+        uint8_t p1 = ppu.vram[base + 8u + (unsigned)sy];
+        for (int px = 0; px < 8; ++px) {
+            int sx = flip_h ? 7 - px : px;
+            unsigned color = ((p0 >> (7 - sx)) & 1u) |
+                             (((p1 >> (7 - sx)) & 1u) << 1);
+            pixel(x + px, y + py, snes_color(ppu.cgram[28u + color]));
+        }
+    }
+}
+
+/* The four frame pieces are the real TEXT_WINDOW_GFX tiles used by
+ * EarthBound's RENDER_WINDOW_FRAME routine (0x10 corner, 0x11 edge,
+ * 0x12 side). This keeps the companion panels in the game's own UI style. */
+static void earthbound_window(int x, int y, int w, int h) {
+    uint32_t base = (uint32_t)VRAM_TEXT_LAYER_TILES * 2u;
+    bool loaded = false;
+    for (unsigned i = 0; i < 16u * 16u; ++i) {
+        if (ppu.vram[base + 0x10u * 16u + i]) {
+            loaded = true;
+            break;
+        }
+    }
+    if (!loaded) {
+        rect(x, y, w, h, 0x202038u);
+        outline(x, y, w, h, 0xB8B8D8u);
+        return;
+    }
+
+    rect(x + 8, y + 8, w - 16, h - 16, snes_color(ppu.cgram[28]));
+    snes_tile(x, y, 0x10, false, false);
+    snes_tile(x + w - 8, y, 0x10, true, false);
+    snes_tile(x, y + h - 8, 0x10, false, true);
+    snes_tile(x + w - 8, y + h - 8, 0x10, true, true);
+    for (int xx = x + 8; xx < x + w - 8; xx += 8) {
+        snes_tile(xx, y, 0x11, false, false);
+        snes_tile(xx, y + h - 8, 0x11, false, true);
+    }
+    for (int yy = y + 8; yy < y + h - 8; yy += 8) {
+        snes_tile(x, yy, 0x12, false, false);
+        snes_tile(x + w - 8, yy, 0x12, true, false);
+    }
+}
+
 static void draw_tabs(void) {
     const int tab_w = BOTTOM_W / PAGE_COUNT;
     for (int i = 0; i < PAGE_COUNT; ++i) {
@@ -155,8 +214,7 @@ static void draw_tabs(void) {
 
 static void draw_controller(void) {
     /* Compact touch controls: the physical buttons remain fully supported. */
-    rect(8, 181, 112, 51, 0x17172Au);
-    outline(8, 181, 112, 51, 0x777799u);
+    earthbound_window(8, 178, 112, 56);
     rect(47, 184, 34, 14, 0x555577u);
     rect(47, 215, 34, 14, 0x555577u);
     rect(25, 199, 34, 14, 0x555577u);
@@ -166,8 +224,7 @@ static void draw_controller(void) {
     ascii_string(35, 201, "<", FONT_ID_TINY, 0xFFFFFFu);
     ascii_string(82, 201, ">", FONT_ID_TINY, 0xFFFFFFu);
 
-    rect(205, 181, 107, 51, 0x17172Au);
-    outline(205, 181, 107, 51, 0x777799u);
+    earthbound_window(200, 178, 112, 56);
     rect(218, 187, 35, 18, 0x315A83u);
     rect(263, 187, 35, 18, 0x8B3C45u);
     rect(218, 209, 35, 18, 0x46734Au);
@@ -298,9 +355,8 @@ void aurora_bottom_render(void) {
     bottom_dirty = false;
 
     rect(0, 0, BOTTOM_W, BOTTOM_H, 0x11111Du);
-    rect(5, 3, BOTTOM_W - 10, 234, 0x25253Au);
-    outline(5, 3, BOTTOM_W - 10, 234, 0xD0D0E8u);
-    outline(9, 7, BOTTOM_W - 18, 226, 0x65658Au);
+    earthbound_window(5, 3, BOTTOM_W - 10, 234);
+    earthbound_window(8, 35, BOTTOM_W - 16, 132);
     draw_tabs();
 
     switch (active_page) {
