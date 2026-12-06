@@ -113,6 +113,10 @@ static bool frame_skip_initialized;
 #define DEBUG_IIR_SHIFT 4
 static uint32_t debug_logic_acc;
 static uint32_t debug_render_acc;
+static uint32_t debug_game_acc;
+static uint32_t debug_input_acc;
+static uint32_t debug_audio_acc;
+static uint32_t debug_tasks_acc;
 
 /* Convert a tick delta to tenths-of-milliseconds using integer math. */
 static uint32_t debug_ticks_to_tenths_ms(uint64_t delta) {
@@ -164,7 +168,7 @@ static int debug_format_tenths(char *buf, int size, uint32_t tenths) {
 #ifdef EB_PPU_PROFILE
 #define FPS_OVERLAY_BASE_LINES 13
 #else
-#define FPS_OVERLAY_BASE_LINES 5
+#define FPS_OVERLAY_BASE_LINES 9
 #endif
 #ifdef EB_DISPLAY_GAMMA
 #define FPS_OVERLAY_LINES (FPS_OVERLAY_BASE_LINES + 1)  /* + GAM */
@@ -205,7 +209,11 @@ static int fps_overlay_timing_lines(void) {
     uint32_t logic10 = debug_logic_acc >> DEBUG_IIR_SHIFT;
     uint32_t render10 = debug_render_acc >> DEBUG_IIR_SHIFT;
     uint32_t frame_budget = 10000 / TARGET_FPS;
-    uint32_t work = logic10 + render10;
+    uint32_t game10 = debug_game_acc >> DEBUG_IIR_SHIFT;
+    uint32_t input10 = debug_input_acc >> DEBUG_IIR_SHIFT;
+    uint32_t audio10 = debug_audio_acc >> DEBUG_IIR_SHIFT;
+    uint32_t tasks10 = debug_tasks_acc >> DEBUG_IIR_SHIFT;
+    uint32_t work = logic10 + render10 + game10 + input10 + audio10 + tasks10;
     uint32_t idle10 = (work < frame_budget) ? frame_budget - work : 0;
 
     char vbuf[16];
@@ -217,11 +225,23 @@ static int fps_overlay_timing_lines(void) {
     snprintf(fps_overlay.lines[n], sizeof(fps_overlay.lines[0]), "LOG %s", vbuf);
     fps_overlay.colors[n++] = PIXEL_RGB(0xFF, 0xFF, 0x00);
     debug_format_tenths(vbuf, sizeof(vbuf), render10);
-    snprintf(fps_overlay.lines[n], sizeof(fps_overlay.lines[0]), "PPU %s", vbuf);
+    snprintf(fps_overlay.lines[n], sizeof(fps_overlay.lines[0]), "RND %s", vbuf);
     fps_overlay.colors[n++] = PIXEL_RGB(0xFF, 0x88, 0x00);
     debug_format_tenths(vbuf, sizeof(vbuf), idle10);
     snprintf(fps_overlay.lines[n], sizeof(fps_overlay.lines[0]), "IDL %s", vbuf);
     fps_overlay.colors[n++] = PIXEL_RGB(0x88, 0x88, 0x88);
+    debug_format_tenths(vbuf, sizeof(vbuf), game10);
+    snprintf(fps_overlay.lines[n], sizeof(fps_overlay.lines[0]), "GAM %s", vbuf);
+    fps_overlay.colors[n++] = PIXEL_RGB(0xFF, 0xFF, 0x00);
+    debug_format_tenths(vbuf, sizeof(vbuf), input10);
+    snprintf(fps_overlay.lines[n], sizeof(fps_overlay.lines[0]), "INP %s", vbuf);
+    fps_overlay.colors[n++] = PIXEL_RGB(0x88, 0xCC, 0xFF);
+    debug_format_tenths(vbuf, sizeof(vbuf), audio10);
+    snprintf(fps_overlay.lines[n], sizeof(fps_overlay.lines[0]), "AUD %s", vbuf);
+    fps_overlay.colors[n++] = PIXEL_RGB(0xFF, 0x88, 0xFF);
+    debug_format_tenths(vbuf, sizeof(vbuf), tasks10);
+    snprintf(fps_overlay.lines[n], sizeof(fps_overlay.lines[0]), "TSK %s", vbuf);
+    fps_overlay.colors[n++] = PIXEL_RGB(0x88, 0xFF, 0x88);
 
     /* Show frame-skip indicator when dynamic frame-skipping is enabled */
 #if EB_MAX_FRAME_SKIP > 0
@@ -246,6 +266,9 @@ static int fps_overlay_timing_lines(void) {
         uint32_t div = (uint32_t)(ticks_per_sec / 10000); /* ticks per 0.1ms */
         if (div == 0) div = 1;
         pixel_t pc = PIXEL_RGB(0x00, 0xCC, 0xFF);
+        snprintf(fps_overlay.lines[n], sizeof(fps_overlay.lines[0]),
+                 "PPT %lu", (unsigned long)(ppu_profile.total / div));
+        fps_overlay.colors[n++] = pc;
         snprintf(fps_overlay.lines[n], sizeof(fps_overlay.lines[0]),
                  "CLR %lu", (unsigned long)(ppu_profile.clear / div));
         fps_overlay.colors[n++] = pc;
@@ -493,6 +516,7 @@ void host_process_frame(void) {
     }
 
     /* Poll input */
+    uint64_t input_start = show_fps ? platform_timer_ticks() : 0;
     platform_input_poll();
     uint16_t current_pad = platform_input_get_pad();
     /* A capture unwind runs hundreds of frames in a few milliseconds; feeding them
@@ -512,6 +536,10 @@ void host_process_frame(void) {
         current_pad = core.pad1_raw;
     }
     memory_update_joypad(current_pad);
+    if (show_fps) {
+        uint32_t input10 = debug_ticks_to_tenths_ms(platform_timer_ticks() - input_start);
+        debug_input_acc = debug_input_acc - (debug_input_acc >> DEBUG_IIR_SHIFT) + input10;
+    }
 
 #ifdef EB_ENABLE_VERIFY
     verify_frame(current_pad);
@@ -538,14 +566,20 @@ void host_process_frame(void) {
     }
 
     /* Process sound effect queue (once per frame, matching NMI handler) */
+    uint64_t audio_start = show_fps ? platform_timer_ticks() : 0;
     audio_process_sfx_queue();
 #ifdef EB_AURORA_AUDIO
     platform_audio_pump();
 #endif
+    if (show_fps) {
+        uint32_t audio10 = debug_ticks_to_tenths_ms(platform_timer_ticks() - audio_start);
+        debug_audio_acc = debug_audio_acc - (debug_audio_acc >> DEBUG_IIR_SHIFT) + audio10;
+    }
 
     /* Execute per-frame IRQ callback (port of EXECUTE_IRQ_CALLBACK).
      * Normally process_overworld_tasks; credits swaps to credits_scroll_frame.
      * Only ONE runs per frame, matching the assembly's JMP (IRQ_CALLBACK). */
+    uint64_t tasks_start = show_fps ? platform_timer_ticks() : 0;
     if (frame_callback) {
         frame_callback();
     } else {
@@ -553,6 +587,10 @@ void host_process_frame(void) {
     }
 
     LOST_FRAME_END_FRAME();
+    if (show_fps) {
+        uint32_t tasks10 = debug_ticks_to_tenths_ms(platform_timer_ticks() - tasks_start);
+        debug_tasks_acc = debug_tasks_acc - (debug_tasks_acc >> DEBUG_IIR_SHIFT) + tasks10;
+    }
 
     /* Increment frame counter */
     core.frame_counter++;
@@ -1632,7 +1670,12 @@ void game_loop_step(void) {
  * `for (;;) game_logic_entry();` (snes, waveshare, gw_retro_go). Each call now
  * advances exactly one frame: one step plus the single host yield. */
 void game_logic_entry(void) {
+    uint64_t game_start = show_fps ? platform_timer_ticks() : 0;
     game_loop_step();
+    if (show_fps) {
+        uint32_t game10 = debug_ticks_to_tenths_ms(platform_timer_ticks() - game_start);
+        debug_game_acc = debug_game_acc - (debug_game_acc >> DEBUG_IIR_SHIFT) + game10;
+    }
     host_process_frame();
     host_root_boundary(); /* root boundary: perform any pending torn-safe capture */
 }
