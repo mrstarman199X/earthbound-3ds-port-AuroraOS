@@ -3046,8 +3046,22 @@ void PPU_HOT_FUNC(ppu_render_frame_ex)(int ctx_id, int y_start, int y_end,
             int eff_scanline = bg_scanline;
             bool bg_mosaic = (mosaic_size > 0) && (mosaic_bgs & (1 << bg));
             if (bg_mosaic) {
-                int block = mosaic_size + 1;
-                eff_scanline = (bg_scanline / block) * block;
+                /* Mosaic size is 1..16. ARM946E-S has no integer divide, so
+                 * snap the scanline with a reciprocal multiply. Match C's
+                 * truncation toward zero for negative viewport/gutter rows. */
+                static const uint32_t mosaic_recip[17] = {
+                    0, 65536, 32768, 21845, 16384, 13107, 10922, 9362,
+                    8192, 7281, 6553, 5957, 5461, 5041, 4681, 4369, 4096
+                };
+                uint32_t block = (uint32_t)mosaic_size + 1u;
+                uint32_t magnitude = bg_scanline < 0
+                    ? (uint32_t)(-bg_scanline) : (uint32_t)bg_scanline;
+                uint32_t quotient =
+                    (magnitude * mosaic_recip[block]) >> 16;
+                uint32_t remainder = magnitude - quotient * block;
+                if (remainder >= block) quotient++;
+                int snapped = (int)(quotient * block);
+                eff_scanline = bg_scanline < 0 ? -snapped : snapped;
             }
 
             /* Set up render context for this layer. Field-by-field assignment
