@@ -93,6 +93,8 @@ bool platform_video_init(void) {
     }
 
     init_rgb_lut();
+    init_crt_curve();
+    crt_intro_active = false;
     memset(frame_pixels, 0, sizeof(frame_pixels));
     gfx_clear(SCREEN_BOTTOM, COLOR_BLACK);
     gfx_mark(SCREEN_TOP);
