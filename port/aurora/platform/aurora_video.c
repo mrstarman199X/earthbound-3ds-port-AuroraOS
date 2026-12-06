@@ -120,9 +120,51 @@ pixel_t *platform_video_get_framebuffer(void) {
     return NULL;
 }
 
+/* Normal gameplay never uses the CRT path. Keep its framebuffer conversion
+ * branch-free: the intro effect must not add a per-pixel test or coordinate
+ * math to the 96,000-pixel gameplay frame. */
+static void video_present_normal(void) {
+    for (int tile_y = 0; tile_y < EB_DISPLAY_HEIGHT;
+         tile_y += EB_TRANSPOSE_TILE_H) {
+        int tile_y_end = tile_y + EB_TRANSPOSE_TILE_H;
+        if (tile_y_end > EB_DISPLAY_HEIGHT)
+            tile_y_end = EB_DISPLAY_HEIGHT;
+
+        for (int tile_x = 0; tile_x < EB_DISPLAY_WIDTH;
+             tile_x += EB_TRANSPOSE_TILE_W) {
+            int tile_x_end = tile_x + EB_TRANSPOSE_TILE_W;
+            if (tile_x_end > EB_DISPLAY_WIDTH)
+                tile_x_end = EB_DISPLAY_WIDTH;
+
+            for (int x = tile_x; x < tile_x_end; ++x) {
+                uint8_t *dst = top_pixels +
+                    (((size_t)(EB_DISPLAY_X + x) * SCREEN_HEIGHT) +
+                     (SCREEN_HEIGHT - 1 - EB_DISPLAY_Y)) * 3;
+                const uint16_t *src = &frame_pixels[tile_y * EB_DISPLAY_WIDTH + x];
+                for (int y = tile_y; y < tile_y_end; ++y) {
+                    uint32_t rgb = expand_pixel(*src);
+                    dst[0] = (uint8_t)rgb;
+                    dst[1] = (uint8_t)(rgb >> 8);
+                    dst[2] = (uint8_t)(rgb >> 16);
+                    src += EB_DISPLAY_WIDTH;
+                    dst -= 3;
+                }
+            }
+        }
+    }
+}
+
 void platform_video_end_frame(void) {
     if (!top_pixels)
         return;
+
+    if (!crt_intro_active) {
+        video_present_normal();
+        gfx_mark(SCREEN_TOP);
+        aurora_bottom_render();
+        gfx_present();
+        return;
+    }
 
     for (int tile_y = 0; tile_y < EB_DISPLAY_HEIGHT;
          tile_y += EB_TRANSPOSE_TILE_H) {
