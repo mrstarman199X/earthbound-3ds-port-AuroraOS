@@ -945,6 +945,28 @@ static void call_entity_draw(int16_t entity_offset) {
         return;
     }
 
+    /*
+     * Early camera culling for expensive entity draw preparation.
+     *
+     * write_spritemap_to_oam() already rejects individual pieces outside the
+     * viewport, but doing that late still pays for draw callbacks, overlay
+     * animation advancement, priority-byte rewriting, and queue insertion.
+     * Reject entities whose anchor is well beyond a generous safety margin.
+     *
+     * The 160px margin is deliberately wider than normal sprite dimensions
+     * and signed spritemap offsets, so large/multipart sprites do not pop at
+     * the screen edge. This affects drawing only: scripts, ticks, movement,
+     * collision, and entity lifetime continue unchanged.
+     */
+    {
+        const int margin = 160;
+        const int sx = entities.screen_x[entity_offset];
+        const int sy = entities.screen_y[entity_offset];
+        if (sx < -margin || sx >= EB_VIEWPORT_WIDTH + margin ||
+            sy < -margin || sy >= EB_VIEWPORT_HEIGHT + margin)
+            return;
+    }
+
     /* C port: during a script-controlled camera pan (camera_mode == 2) in a
      * larger-than-SNES viewport, the camera follows a scripted sprite over areas
      * framed for the 256x224 screen. A wandering PERSON NPC can drift into the
