@@ -59,6 +59,18 @@ pixel_t *platform_video_get_framebuffer(void) {
     return NULL;
 }
 
+/* Four RGB24 pixels occupy twelve bytes. Pack them into three aligned word
+ * stores instead of twelve byte stores on the ARM9 framebuffer path. */
+static inline void store_rgb24x4(uint8_t *dst, uint32_t p0, uint32_t p1,
+                                  uint32_t p2, uint32_t p3) {
+    uint32_t w0 = (p0 & 0x00FFFFFFu) | ((p1 & 0xFFu) << 24);
+    uint32_t w1 = ((p1 >> 8) & 0xFFFFu) | ((p2 & 0xFFFFu) << 16);
+    uint32_t w2 = ((p2 >> 16) & 0xFFu) | ((p3 & 0x00FFFFFFu) << 8);
+    memcpy(dst, &w0, sizeof(w0));
+    memcpy(dst + 4, &w1, sizeof(w1));
+    memcpy(dst + 8, &w2, sizeof(w2));
+}
+
 void platform_video_end_frame(void) {
     if (!top_pixels)
         return;
@@ -81,13 +93,18 @@ void platform_video_end_frame(void) {
                 uint8_t *dst = top_pixels +
                     (((size_t)(EB_DISPLAY_X + tx + col) * SCREEN_HEIGHT) +
                      (SCREEN_HEIGHT - 1 - (EB_DISPLAY_Y + ty + 7))) * 3;
-                for (int row = 7; row >= 0; --row) {
-                    uint32_t rgb = pixel_to_rgb888(tile[row][col]);
-                    dst[0] = (uint8_t)rgb;
-                    dst[1] = (uint8_t)(rgb >> 8);
-                    dst[2] = (uint8_t)(rgb >> 16);
-                    dst += 3;
-                }
+                uint32_t p0 = pixel_to_rgb888(tile[7][col]);
+                uint32_t p1 = pixel_to_rgb888(tile[6][col]);
+                uint32_t p2 = pixel_to_rgb888(tile[5][col]);
+                uint32_t p3 = pixel_to_rgb888(tile[4][col]);
+                store_rgb24x4(dst, p0, p1, p2, p3);
+                dst += 12;
+
+                p0 = pixel_to_rgb888(tile[3][col]);
+                p1 = pixel_to_rgb888(tile[2][col]);
+                p2 = pixel_to_rgb888(tile[1][col]);
+                p3 = pixel_to_rgb888(tile[0][col]);
+                store_rgb24x4(dst, p0, p1, p2, p3);
             }
         }
     }
