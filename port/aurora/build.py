@@ -93,7 +93,9 @@ def main() -> int:
                         default=BUILD / "EarthBound.bin")
     parser.add_argument("--rebuild-runtime", action="store_true")
     parser.add_argument("--profile", action="store_true",
-                        help="enable on-screen PPU timing and diagnostic counters")
+                        help="enable on-screen PPU timing (low-overhead)")
+    parser.add_argument("--profile-counters", action="store_true",
+                        help="also collect detailed BG/cache counters (adds hot-path overhead)")
     args = parser.parse_args()
 
     rom = args.rom.resolve()
@@ -177,8 +179,10 @@ def main() -> int:
                "EB_PPU_FORCE_SPEED_OPT=1", "EB_PPU_OBJ_BUCKET=1",
                "EB_PPU_OBJ_BAND_SHIFT=1", "EB_ENABLE_AUDIO=1", "EB_AURORA_AUDIO=1",
                "EB_VIEWPORT_WIDTH=400", "EB_VIEWPORT_HEIGHT=240", "EB_AURORA_FULLSCREEN=1"]
-    if args.profile:
+    if args.profile or args.profile_counters:
         defines.append("EB_PPU_PROFILE=1")
+    if args.profile_counters:
+        defines.append("EB_PPU_PROFILE_COUNTERS=1")
     for define in defines:
         cmd += ["-D", define]
     if args.rebuild_runtime:
