@@ -272,27 +272,24 @@ static int fps_overlay_timing_lines(void) {
     if (ppu_profile.ready) {
         /* Convert ticks to tenths-of-ms for display.
          * Displayed values are in 0.1ms units: "BG 310" = 31.0ms. */
-        uint64_t ticks_per_sec = platform_timer_ticks_per_sec();
-        uint32_t div = (uint32_t)(ticks_per_sec / 10000); /* ticks per 0.1ms */
-        if (div == 0) div = 1;
         pixel_t pc = PIXEL_RGB(0x00, 0xCC, 0xFF);
         snprintf(fps_overlay.lines[n], sizeof(fps_overlay.lines[0]),
-                 "CLR %lu", (unsigned long)(ppu_profile.clear / div));
+                 "CLR %lu", (unsigned long)debug_ticks_to_tenths_ms(ppu_profile.clear));
         fps_overlay.colors[n++] = pc;
         snprintf(fps_overlay.lines[n], sizeof(fps_overlay.lines[0]),
-                 "BG  %lu", (unsigned long)(ppu_profile.bg / div));
+                 "BG  %lu", (unsigned long)debug_ticks_to_tenths_ms(ppu_profile.bg));
         fps_overlay.colors[n++] = pc;
         snprintf(fps_overlay.lines[n], sizeof(fps_overlay.lines[0]),
-                 "OBJ %lu", (unsigned long)(ppu_profile.obj / div));
+                 "OBJ %lu", (unsigned long)debug_ticks_to_tenths_ms(ppu_profile.obj));
         fps_overlay.colors[n++] = pc;
         snprintf(fps_overlay.lines[n], sizeof(fps_overlay.lines[0]),
-                 "WIN %lu", (unsigned long)(ppu_profile.win / div));
+                 "WIN %lu", (unsigned long)debug_ticks_to_tenths_ms(ppu_profile.win));
         fps_overlay.colors[n++] = pc;
         snprintf(fps_overlay.lines[n], sizeof(fps_overlay.lines[0]),
-                 "CMP %lu", (unsigned long)(ppu_profile.composite / div));
+                 "CMP %lu", (unsigned long)debug_ticks_to_tenths_ms(ppu_profile.composite));
         fps_overlay.colors[n++] = pc;
         snprintf(fps_overlay.lines[n], sizeof(fps_overlay.lines[0]),
-                 "SND %lu", (unsigned long)(ppu_profile.send / div));
+                 "SND %lu", (unsigned long)debug_ticks_to_tenths_ms(ppu_profile.send));
         fps_overlay.colors[n++] = pc;
         /* Derived: SETUP = total - iter (frame setup before scanline loop);
          *          GLUE  = iter - sum_of_phases (per-iteration inter-phase work). */
@@ -303,10 +300,10 @@ static int fps_overlay_timing_lines(void) {
         uint32_t glue_ticks  = (ppu_profile.iter  > phases_sum)
                               ? (ppu_profile.iter - phases_sum) : 0;
         snprintf(fps_overlay.lines[n], sizeof(fps_overlay.lines[0]),
-                 "SET %lu", (unsigned long)(setup_ticks / div));
+                 "SET %lu", (unsigned long)debug_ticks_to_tenths_ms(setup_ticks));
         fps_overlay.colors[n++] = pc;
         snprintf(fps_overlay.lines[n], sizeof(fps_overlay.lines[0]),
-                 "GLU %lu", (unsigned long)(glue_ticks / div));
+                 "GLU %lu", (unsigned long)debug_ticks_to_tenths_ms(glue_ticks));
         fps_overlay.colors[n++] = pc;
     }
 #endif
