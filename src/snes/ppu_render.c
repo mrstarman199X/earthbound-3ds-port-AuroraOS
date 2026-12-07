@@ -3548,8 +3548,8 @@ void ppu_render_frame(scanline_callback_t send_scanline) {
         uint32_t lookups = g_bgc.cache_hits + g_bgc.cache_misses;
         uint32_t hitpct  = lookups ? (g_bgc.cache_hits * 100u) / lookups : 0;
         uint32_t sl  = g_bgc.scanlines ? g_bgc.scanlines : 1;
-        uint32_t div = (uint32_t)(platform_timer_ticks_per_sec() / 10000);
-        if (div == 0) div = 1;
+        uint64_t ticks_per_sec = platform_timer_ticks_per_sec();
+        if (!ticks_per_sec) ticks_per_sec = 1;
         printf("BGPROF/%lufr: lines=%lu layers/line=%lu.%02lu emit=%lu blank=%lu "
                "opaque=%lu sub=%lu "
                "decode=%lu hit=%lu%% px=%lu (px/line=%lu) elided=%lu | "
@@ -3567,13 +3567,13 @@ void ppu_render_frame(scanline_callback_t send_scanline) {
                (unsigned long)(g_bgc.pixels / f),
                (unsigned long)(g_bgc.pixels / sl),
                (unsigned long)(g_bgc.elided_tiles / f),
-               (unsigned long)(ppu_profile.clear / div),
-               (unsigned long)(ppu_profile.bg / div),
-               (unsigned long)(ppu_profile.obj / div),
-               (unsigned long)(ppu_profile.win / div),
-               (unsigned long)(ppu_profile.composite / div),
-               (unsigned long)(ppu_profile.send / div),
-               (unsigned long)(ppu_profile.total / div));
+               (unsigned long)(((uint64_t)ppu_profile.clear * 10000ULL) / ticks_per_sec),
+               (unsigned long)(((uint64_t)ppu_profile.bg * 10000ULL) / ticks_per_sec),
+               (unsigned long)(((uint64_t)ppu_profile.obj * 10000ULL) / ticks_per_sec),
+               (unsigned long)(((uint64_t)ppu_profile.win * 10000ULL) / ticks_per_sec),
+               (unsigned long)(((uint64_t)ppu_profile.composite * 10000ULL) / ticks_per_sec),
+               (unsigned long)(((uint64_t)ppu_profile.send * 10000ULL) / ticks_per_sec),
+               (unsigned long)(((uint64_t)ppu_profile.total * 10000ULL) / ticks_per_sec));
         BGCounters z = {0};
         g_bgc = z;
     }
