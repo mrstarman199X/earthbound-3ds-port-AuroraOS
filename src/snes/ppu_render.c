@@ -42,31 +42,32 @@
 PPUProfile ppu_profile;
 #define PROF_SECTION(name) uint64_t _prof_##name = platform_timer_ticks()
 #define PROF_END(name, acc) (acc) += (uint32_t)(platform_timer_ticks() - _prof_##name)
+#else
+#define PROF_SECTION(name) ((void)0)
+#define PROF_END(name, acc) ((void)0)
+#endif
 
-/* Cheap per-call BG work counters (increments only — no timers in the inner
- * loop, so they don't distort the PROF section timings).  Accumulated across
- * BG_PROF_FRAMES frames, then printf'd (with the last frame's phase timings)
- * and reset.  Purely diagnostic; no effect on rendering. */
+/* Detailed BG counters are a separate opt-in because increments inside the
+ * tile hot path perturb the very timings the normal profiling build measures. */
+#ifdef EB_PPU_PROFILE_COUNTERS
 #define BG_PROF_FRAMES 60
 typedef struct {
     uint32_t frames;
-    uint32_t scanlines;   /* BG-phase scanlines entered */
-    uint32_t layers;      /* layer-scanlines actually rendered */
-    uint32_t emit_calls;  /* emit_tile_run entries past the VRAM bounds check */
-    uint32_t blank_skips; /* blank-row early returns (no decode, no emit) */
+    uint32_t scanlines;
+    uint32_t layers;
+    uint32_t emit_calls;
+    uint32_t blank_skips;
     uint32_t cache_hits;
-    uint32_t cache_misses;/* == tile-row decodes */
-    uint32_t pixels;      /* sum of per-call pixel counts */
-    uint32_t elided_tiles;/* fully-transparent tiles elided from the row plan */
-    uint32_t opaque_runs; /* emit runs whose tile row is fully opaque (no transparent px) */
-    uint32_t sub_emit_calls;/* emit runs that also rendered the sub-screen (color math on) */
+    uint32_t cache_misses;
+    uint32_t pixels;
+    uint32_t elided_tiles;
+    uint32_t opaque_runs;
+    uint32_t sub_emit_calls;
 } BGCounters;
 static BGCounters g_bgc;
 #define BGC_INC(field)        (g_bgc.field++)
 #define BGC_ADD(field, n)     (g_bgc.field += (uint32_t)(n))
 #else
-#define PROF_SECTION(name) ((void)0)
-#define PROF_END(name, acc) ((void)0)
 #define BGC_INC(field)        ((void)0)
 #define BGC_ADD(field, n)     ((void)0)
 #endif
@@ -3538,7 +3539,7 @@ void ppu_render_frame(scanline_callback_t send_scanline) {
     ppu_prepare_frame();
     ppu_render_frame_ex(0, 0, EB_VIEWPORT_HEIGHT, 1, send_scanline);
 
-#ifdef EB_PPU_PROFILE
+#ifdef EB_PPU_PROFILE_COUNTERS
     /* Periodic BG work report — averaged over BG_PROF_FRAMES frames, with the
      * last frame's phase timings folded in (0.1 ms units, same scale as the
      * on-screen overlay) so the monitor line is self-contained. Diagnostic only. */
