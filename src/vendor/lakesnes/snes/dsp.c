@@ -21,6 +21,16 @@ static const int rateOffsets[32] = {
   0, 1040, 536, 0, 1040, 536, 0, 1040, 536, 0, 1040, 536, 0, 1040, 536, 0
 };
 
+/* Each DSP envelope rate is 2^shift times 1, 3, or 5. Pack the odd factor
+ * (0=1, 1=3, 2=5) and power-of-two shift into one byte so the per-voice
+ * envelope clock avoids a variable-divisor modulo on ARM9. */
+static const uint8_t rateFactor[32] = {
+  0x00, 0x0B, 0x19, 0x28, 0x0A, 0x18, 0x27, 0x09,
+  0x17, 0x26, 0x08, 0x16, 0x25, 0x07, 0x15, 0x24,
+  0x06, 0x14, 0x23, 0x05, 0x13, 0x22, 0x04, 0x12,
+  0x21, 0x03, 0x11, 0x20, 0x02, 0x10, 0x01, 0x00
+};
+
 static const int gaussValues[512] = {
   0x000, 0x000, 0x000, 0x000, 0x000, 0x000, 0x000, 0x000, 0x000, 0x000, 0x000, 0x000, 0x000, 0x000, 0x000, 0x000,
   0x001, 0x001, 0x001, 0x001, 0x001, 0x001, 0x001, 0x001, 0x001, 0x001, 0x001, 0x002, 0x002, 0x002, 0x002, 0x002,
@@ -223,7 +233,17 @@ static int clip16(int val) {
 
 static bool dsp_checkCounter(Dsp* dsp, int rate) {
   if(rate == 0) return false;
-  return ((dsp->counter + rateOffsets[rate]) % rateValues[rate]) == 0;
+  uint8_t factor = rateFactor[rate];
+  unsigned shift = factor & 0x0f;
+  unsigned phase = (unsigned)dsp->counter + (unsigned)rateOffsets[rate];
+  if(phase & ((1u << shift) - 1u))
+    return false;
+  phase >>= shift;
+  switch(factor >> 4) {
+    case 0: return true;
+    case 1: return (phase % 3u) == 0;
+    default: return (phase % 5u) == 0;
+  }
 }
 
 static void dsp_handleEcho(Dsp* dsp) {
