@@ -68,11 +68,8 @@ void platform_timer_sleep_until(uint64_t deadline) {
 
     while (now < deadline) {
         uint64_t remaining = deadline - now;
-        if (remaining > spin_ticks) {
-            uint64_t ms = (remaining * 1000ULL) / ticks_per_second;
-            if (ms > 1)
-                sys_sleep((uint32_t)(ms - 1));
-        }
+        if (remaining > spin_ticks)
+            app_wait_ticks(remaining - spin_ticks);
         now = app_ticks64();
     }
 }
