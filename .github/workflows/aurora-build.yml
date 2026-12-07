@@ -6,9 +6,7 @@ on:
     branches: [auroraos-native-port]
     paths:
       - "port/aurora/**"
-      - "src/game_main.c"
-      - "src/platform/platform.h"
-      - "src/vendor/lakesnes/**"
+      - "src/**"
       - ".github/workflows/aurora-build.yml"
 
 permissions:
