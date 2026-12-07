@@ -241,6 +241,17 @@ static bool palette_is_linear(void)
 #define CTX_TILE_CACHE_MASK(ctx) \
     ((ctx) == 0 ? TILE_CACHE_MASK : TILE_CACHE_SIZE_SECONDARY - 1)
 #endif
+/* Hash every tile address class through the same mixer for BG and OBJ rows.
+ * tile_addr is 16-byte aligned; folding bits 2 and 8 back into the low bits
+ * prevents the old hash's severe 2/4/8bpp set aliasing. */
+static inline uint32_t tile_cache_index(uint32_t tile_addr, int pixel_y, int ctx_id)
+{
+    uint32_t tile_key = tile_addr >> 4;
+    uint32_t hash = tile_key ^ (tile_key >> 2) ^ (tile_key >> 8);
+    hash += (uint32_t)pixel_y * 0x3Du;
+    return hash & CTX_TILE_CACHE_MASK(ctx_id);
+}
+
 #define TILE_CACHE_EMPTY 0xFFFF
 /* Every tile address is a multiple of 16: BG tiles sit at nba * 0x2000 plus
  * tile_num * 16/32/64, OBJ tiles at obsel-derived 0x2000 multiples plus
@@ -578,14 +589,7 @@ void emit_tile_run(
     /* Tile row cache lookup — avoids redundant decode across scanlines,
      * horizontal tile repeats, and cross-layer tile sharing. */
     uint16_t cache_key = TILE_CACHE_KEY(tile_addr, pixel_y);
-    /* The former shift/XOR hash concentrated aligned 2/4/8bpp tile
-     * addresses into only 32/16/8 buckets per row. Fold higher tile-index bits
-     * down before masking so sequential tiles occupy the full cache instead
-     * of repeatedly evicting one another. */
-    uint32_t tile_key = tile_addr >> 4;
-    uint32_t cache_hash = tile_key ^ (tile_key >> 2) ^ (tile_key >> 8);
-    cache_hash += (uint32_t)pixel_y * 0x3Du;
-    uint32_t cache_idx = cache_hash & CTX_TILE_CACHE_MASK(ctx->ctx_id);
+    uint32_t cache_idx = tile_cache_index(tile_addr, pixel_y, ctx->ctx_id);
     TileRowCacheEntry *row = &ctx->tile_cache[cache_idx];
     if (row->key == cache_key) {
         BGC_INC(cache_hits);
@@ -1300,7 +1304,7 @@ static bool PPU_HOT_FUNC(render_obj_scanline)(int ctx_id, int scanline, uint16_t
 
             /* Tile row cache lookup for OBJ tiles (same cache as BG) */
             uint16_t obj_cache_key = TILE_CACHE_KEY(tile_addr, pixel_y);
-            uint32_t obj_cache_idx = ((tile_addr >> 1) ^ pixel_y) & CTX_TILE_CACHE_MASK(ctx_id);
+            uint32_t obj_cache_idx = tile_cache_index(tile_addr, pixel_y, ctx_id);
             const uint8_t *indices;
             {
                 TileRowCacheEntry *cache = tile_cache;
