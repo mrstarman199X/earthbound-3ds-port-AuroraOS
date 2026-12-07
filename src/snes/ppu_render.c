@@ -988,9 +988,9 @@ static const int obj_sizes[8][2][2] = {
  * render_obj_scanline previously rescanned all 128 OAM sprites on EVERY
  * scanline (128 x ~224 = ~28.7k sprite-tests/frame, the vast majority rejected
  * by the row<0||row>=h test).  Instead, bucket sprite geometry once per frame
- * by the 8-scanline band(s) each sprite covers; each scanline then iterates
- * only the sprites whose band it falls in.  Build is O(128) once per frame;
- * per-scanline cost drops from 128 to (#sprites overlapping that band).  Same
+ * by the scanline bands each sprite covers; each scanline then iterates only
+ * the sprites whose band it falls in. Build is O(128 × bands-per-sprite) once
+ * per frame; per-scanline cost drops to the sprites overlapping that band. Same
  * redundancy shape as bg_row_cache.  Priority (lower OAM index wins) is
  * preserved by appending in 127->0 order so the low index is emitted last.
  * Built once per frame by ppu_prepare_frame(), then read-only, so every render
@@ -1019,8 +1019,8 @@ static ObjActive obj_active[128];
 
 /* Band lists, packed back to back: band b's slot indices (priority order)
  * are obj_band_slots[obj_band_start[b] .. obj_band_start[b + 1]). A sprite
- * is at most 64 lines tall, so it lands in at most 9 bands, which bounds
- * the total at 128 * 9 entries (vs 128 per band for fixed-size lists). */
+ * is at most 64 lines tall; OBJ_MAX_BANDS_PER_SPRITE reserves enough slots
+ * for the worst alignment at the configured band height. */
 #define OBJ_MAX_BANDS_PER_SPRITE ((64 + (1 << OBJ_BAND_SHIFT) - 2) / (1 << OBJ_BAND_SHIFT) + 1)
 static uint8_t   obj_band_slots[128 * OBJ_MAX_BANDS_PER_SPRITE];
 static uint16_t  obj_band_start[OBJ_NUM_BANDS + 1];
@@ -1196,7 +1196,7 @@ static bool PPU_HOT_FUNC(render_obj_scanline)(int ctx_id, int scanline, uint16_t
         int w = a->w;
         int h = a->h;
 
-        /* Band is 8 scanlines wide; precise per-scanline overlap still tested. */
+        /* The band narrows candidates; precise per-scanline overlap is still tested. */
         int row = scanline - spr_y;
         if (row < 0 || row >= h) continue;
         any = true;
