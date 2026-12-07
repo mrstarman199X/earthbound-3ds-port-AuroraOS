@@ -117,6 +117,9 @@ static bool frame_skip_initialized;
 #define DEBUG_IIR_SHIFT 4
 static uint32_t debug_logic_acc;
 static uint32_t debug_render_acc;
+#ifdef EB_PPU_PROFILE
+static uint32_t debug_post_acc;
+#endif
 
 /* Convert a tick delta to tenths-of-milliseconds using integer math. */
 static uint32_t debug_ticks_to_tenths_ms(uint64_t delta) {
@@ -166,7 +169,7 @@ static int debug_format_tenths(char *buf, int size, uint32_t tenths) {
 
 /* Cached overlay text, computed once at frame start */
 #ifdef EB_PPU_PROFILE
-#define FPS_OVERLAY_BASE_LINES 13
+#define FPS_OVERLAY_BASE_LINES 14
 #else
 #define FPS_OVERLAY_BASE_LINES 5
 #endif
@@ -209,7 +212,12 @@ static int fps_overlay_timing_lines(void) {
     uint32_t logic10 = debug_logic_acc >> DEBUG_IIR_SHIFT;
     uint32_t render10 = debug_render_acc >> DEBUG_IIR_SHIFT;
     uint32_t frame_budget = 10000 / TARGET_FPS;
+#ifdef EB_PPU_PROFILE
+    uint32_t post10 = debug_post_acc >> DEBUG_IIR_SHIFT;
+    uint32_t work = logic10 + render10 + post10;
+#else
     uint32_t work = logic10 + render10;
+#endif
     uint32_t idle10 = (work < frame_budget) ? frame_budget - work : 0;
 
     char vbuf[16];
@@ -223,6 +231,11 @@ static int fps_overlay_timing_lines(void) {
     debug_format_tenths(vbuf, sizeof(vbuf), render10);
     snprintf(fps_overlay.lines[n], sizeof(fps_overlay.lines[0]), "PPU %s", vbuf);
     fps_overlay.colors[n++] = PIXEL_RGB(0xFF, 0x88, 0x00);
+#ifdef EB_PPU_PROFILE
+    debug_format_tenths(vbuf, sizeof(vbuf), post10);
+    snprintf(fps_overlay.lines[n], sizeof(fps_overlay.lines[0]), "PST %s", vbuf);
+    fps_overlay.colors[n++] = PIXEL_RGB(0xCC, 0x88, 0xFF);
+#endif
     debug_format_tenths(vbuf, sizeof(vbuf), idle10);
     snprintf(fps_overlay.lines[n], sizeof(fps_overlay.lines[0]), "IDL %s", vbuf);
     fps_overlay.colors[n++] = PIXEL_RGB(0x88, 0x88, 0x88);
@@ -566,6 +579,15 @@ void host_process_frame(void) {
     /* Check frame limit */
     if (platform_max_frames > 0 && core.frame_counter >= (uint32_t)platform_max_frames)
         platform_request_quit();
+
+#ifdef EB_PPU_PROFILE
+    /* Include the post-render work (input, audio and game tasks) in the
+     * profiling budget; otherwise IDL would incorrectly count it as idle. */
+    if (show_fps) {
+        uint32_t post10 = debug_ticks_to_tenths_ms(platform_timer_ticks() - t2);
+        debug_post_acc = debug_post_acc - (debug_post_acc >> DEBUG_IIR_SHIFT) + post10;
+    }
+#endif
 
     /* Frame timing: advance deadline by one frame period, clamp debt,
      * sleep if ahead, and update FPS filter. */
