@@ -246,6 +246,8 @@ static bool palette_is_linear(void)
  * prevents the old hash's severe 2/4/8bpp set aliasing. */
 static inline uint32_t tile_cache_index(uint32_t tile_addr, int pixel_y, int ctx_id)
 {
+    /* In the single-context Aurora build the cache-mask macro discards ctx_id. */
+    (void)ctx_id;
     uint32_t tile_key = tile_addr >> 4;
     uint32_t hash = tile_key ^ (tile_key >> 2) ^ (tile_key >> 8);
     hash += (uint32_t)pixel_y * 0x3Du;
