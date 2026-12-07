@@ -110,13 +110,15 @@ static uint64_t frame_deadline;
 static int consecutive_skips;
 static int display_skip_run;    /* last skip run length for FPS overlay */
 static bool frame_skip_initialized;
+static uint64_t frame_period_base;
+static uint32_t frame_period_extra;
 static uint32_t frame_period_remainder;
 
 /* The ARM9 timer frequency is not an exact multiple of 60. Distribute the
  * fractional ticks across frames instead of accumulating a small clock drift. */
-static uint64_t next_game_frame_period(uint64_t ticks_per_sec) {
-    uint64_t period = ticks_per_sec / TARGET_FPS;
-    frame_period_remainder += (uint32_t)(ticks_per_sec % TARGET_FPS);
+static uint64_t next_game_frame_period(void) {
+    uint64_t period = frame_period_base;
+    frame_period_remainder += frame_period_extra;
     if (frame_period_remainder >= TARGET_FPS) {
         ++period;
         frame_period_remainder -= TARGET_FPS;
@@ -423,6 +425,9 @@ void host_process_frame(void) {
 
     /* Initialize frame-skip deadline on first call */
     if (!frame_skip_initialized) {
+        uint64_t ticks_per_sec = platform_timer_ticks_per_sec();
+        frame_period_base = ticks_per_sec / TARGET_FPS;
+        frame_period_extra = (uint32_t)(ticks_per_sec % TARGET_FPS);
         frame_deadline = platform_timer_ticks();
         frame_period_remainder = 0;
         consecutive_skips = 0;
@@ -603,15 +608,14 @@ void host_process_frame(void) {
     /* Frame timing: advance deadline by one frame period, clamp debt,
      * sleep if ahead, and update FPS filter. */
     {
-        uint64_t tps = platform_timer_ticks_per_sec();
-        uint64_t frame_period = tps / TARGET_FPS;
+        uint64_t frame_period = frame_period_base;
 
         if (fast_forward_active) {
             /* Fast-forward: use the original simple timing */
             platform_timer_frame_end();
         } else {
             /* Advance by an accurately accumulated 1/60-second period. */
-            frame_deadline += next_game_frame_period(tps);
+            frame_deadline += next_game_frame_period();
 
             /* Clamp: if debt exceeds EB_MAX_FRAME_SKIP frames, reset deadline
              * to prevent runaway catch-up after pause/breakpoint */
