@@ -11,7 +11,6 @@ static uint32_t ticks_per_second;
 static uint64_t frame_period_base;
 static uint32_t frame_period_extra;
 static uint32_t frame_period_remainder;
-static uint32_t spin_ticks;
 static uint64_t next_frame;
 static uint64_t fps_window_start;
 static uint32_t fps_frames;
@@ -36,8 +35,6 @@ bool platform_timer_init(void) {
      * Avoid 64-bit division in the per-frame pacing path. */
     frame_period_base = ticks_per_second / TARGET_FPS;
     frame_period_extra = ticks_per_second % TARGET_FPS;
-    spin_ticks = (uint32_t)(((uint64_t)ticks_per_second * 1800ULL) / 1000000ULL);
-
     next_frame = 0;
     frame_period_remainder = 0;
     fps_window_start = app_ticks64();
@@ -72,12 +69,8 @@ void platform_timer_update_fps(void) {
 
 void platform_timer_sleep_until(uint64_t deadline) {
     uint64_t now = app_ticks64();
-    while (now < deadline) {
-        uint64_t remaining = deadline - now;
-        if (remaining > spin_ticks)
-            app_wait_ticks(remaining - spin_ticks);
-        now = app_ticks64();
-    }
+    if (now < deadline)
+        app_wait_ticks(deadline - now);
 }
 
 uint64_t platform_timer_ticks(void) { return app_ticks64(); }
