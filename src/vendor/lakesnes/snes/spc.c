@@ -6,6 +6,10 @@
 #include <stdbool.h>
 
 #include "spc.h"
+#ifdef EB_AURORA_AUDIO
+/* The Aurora build always attaches the SPC core directly to its APU. */
+#include "apu.h"
+#endif
 #include "statehandler.h"
 
 static uint8_t spc_read(Spc* spc, uint16_t adr);
@@ -92,6 +96,26 @@ void spc_runOpcode(Spc* spc) {
   spc_doOpcode(spc, opcode);
 }
 
+/* The Aurora SPC is always backed by the local APU. Direct calls avoid
+ * indirect branches for every emulated memory cycle; generic ports retain
+ * the callback implementation unchanged. */
+#ifdef EB_AURORA_AUDIO
+static inline uint8_t spc_read(Spc* spc, uint16_t adr) {
+  return apu_spcRead(spc->mem, adr);
+}
+
+static inline void spc_write(Spc* spc, uint16_t adr, uint8_t val) {
+  apu_spcWrite(spc->mem, adr, val);
+}
+
+static inline void spc_idle(Spc* spc) {
+  apu_spcIdle(spc->mem, false);
+}
+
+static inline void spc_idleWait(Spc* spc) {
+  apu_spcIdle(spc->mem, true);
+}
+#else
 static uint8_t spc_read(Spc* spc, uint16_t adr) {
   return spc->read(spc->mem, adr);
 }
@@ -107,6 +131,7 @@ static void spc_idle(Spc* spc) {
 static void spc_idleWait(Spc* spc) {
   spc->idle(spc->mem, true);
 }
+#endif
 
 static uint8_t spc_readOpcode(Spc* spc) {
   return spc_read(spc, spc->pc++);
