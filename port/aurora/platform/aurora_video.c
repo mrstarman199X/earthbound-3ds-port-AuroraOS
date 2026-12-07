@@ -5,6 +5,39 @@
 
 static uint8_t *top_pixels;
 
+/* RGB565 -> RGB888 channel expansion tables. The Aurora framebuffer is
+ * RGB24, so every rendered pixel crosses this conversion once per frame.
+ * Keeping the 5/6-bit expansions in a tiny hot lookup table replaces the
+ * repeated shift/replicate sequences in pixel_to_rgb888() with three indexed
+ * loads and ORs. The table values are bit-identical to the original helper. */
+static uint32_t red_rgb_lut[32];
+static uint32_t green_rgb_lut[64];
+static uint32_t blue_rgb_lut[32];
+
+static void init_rgb_luts(void) {
+    for (unsigned i = 0; i < 32; ++i) {
+        uint32_t c = (i << 3) | (i >> 2);
+        red_rgb_lut[i] = c << 16;
+        blue_rgb_lut[i] = c;
+    }
+    for (unsigned i = 0; i < 64; ++i) {
+        uint32_t c = (i << 2) | (i >> 4);
+        green_rgb_lut[i] = c << 8;
+    }
+}
+
+static inline uint32_t pixel_to_rgb888_fast(pixel_t px) {
+#ifdef EB_PIXEL_RGB565
+    return red_rgb_lut[(px >> 11) & 0x1F] |
+           green_rgb_lut[(px >> 5) & 0x3F] |
+           blue_rgb_lut[px & 0x1F];
+#else
+    return red_rgb_lut[px & 0x1F] |
+           green_rgb_lut[(px >> 5) & 0x3F] |
+           blue_rgb_lut[(px >> 11) & 0x1F];
+#endif
+}
+
 /* Stage scanlines in normal row-major order, then transpose them into
  * AuroraOS's column-major RGB framebuffer at frame end.  Writing the
  * display buffer one pixel at a time from the PPU scanline callback causes
@@ -25,6 +58,7 @@ static void set_top_pixel(int x, int y, uint32_t rgb) {
 }
 
 bool platform_video_init(void) {
+    init_rgb_luts();
     top_pixels = gfx_framebuffer(SCREEN_TOP);
     if (!top_pixels)
         return false;
@@ -97,17 +131,17 @@ void platform_video_end_frame(void) {
                 uint8_t *dst = top_pixels +
                     (((size_t)(EB_DISPLAY_X + tx + col) * SCREEN_HEIGHT) +
                      (SCREEN_HEIGHT - 1 - (EB_DISPLAY_Y + ty + 7))) * 3;
-                uint32_t p0 = pixel_to_rgb888(tile[7][col]);
-                uint32_t p1 = pixel_to_rgb888(tile[6][col]);
-                uint32_t p2 = pixel_to_rgb888(tile[5][col]);
-                uint32_t p3 = pixel_to_rgb888(tile[4][col]);
+                uint32_t p0 = pixel_to_rgb888_fast(tile[7][col]);
+                uint32_t p1 = pixel_to_rgb888_fast(tile[6][col]);
+                uint32_t p2 = pixel_to_rgb888_fast(tile[5][col]);
+                uint32_t p3 = pixel_to_rgb888_fast(tile[4][col]);
                 store_rgb24x4(dst, p0, p1, p2, p3);
                 dst += 12;
 
-                p0 = pixel_to_rgb888(tile[3][col]);
-                p1 = pixel_to_rgb888(tile[2][col]);
-                p2 = pixel_to_rgb888(tile[1][col]);
-                p3 = pixel_to_rgb888(tile[0][col]);
+                p0 = pixel_to_rgb888_fast(tile[3][col]);
+                p1 = pixel_to_rgb888_fast(tile[2][col]);
+                p2 = pixel_to_rgb888_fast(tile[1][col]);
+                p3 = pixel_to_rgb888_fast(tile[0][col]);
                 store_rgb24x4(dst, p0, p1, p2, p3);
             }
         }
