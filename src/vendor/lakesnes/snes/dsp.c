@@ -248,15 +248,31 @@ static void dsp_handleEcho(Dsp* dsp) {
     dsp->sampleOutR = clamp16((dsp->sampleOutR * dsp->masterVolumeR) >> 7);
     goto echo_advance;
   }
-  for(int i = 0; i < 8; i++) {
-    sumL += (dsp->firBufferL[(dsp->firBufferIndex + i + 1) & 0x7] * dsp->firValues[i]) >> 6;
-    sumR += (dsp->firBufferR[(dsp->firBufferIndex + i + 1) & 0x7] * dsp->firValues[i]) >> 6;
-    if(i == 6) {
-      // clip to 16-bit before last addition
-      sumL = clip16(sumL);
-      sumR = clip16(sumR);
-    }
-  }
+  sumL += (dsp->firBufferL[tap] * dsp->firValues[0]) >> 6;
+  sumR += (dsp->firBufferR[tap] * dsp->firValues[0]) >> 6;
+  tap = (tap + 1) & 0x7;
+  sumL += (dsp->firBufferL[tap] * dsp->firValues[1]) >> 6;
+  sumR += (dsp->firBufferR[tap] * dsp->firValues[1]) >> 6;
+  tap = (tap + 1) & 0x7;
+  sumL += (dsp->firBufferL[tap] * dsp->firValues[2]) >> 6;
+  sumR += (dsp->firBufferR[tap] * dsp->firValues[2]) >> 6;
+  tap = (tap + 1) & 0x7;
+  sumL += (dsp->firBufferL[tap] * dsp->firValues[3]) >> 6;
+  sumR += (dsp->firBufferR[tap] * dsp->firValues[3]) >> 6;
+  tap = (tap + 1) & 0x7;
+  sumL += (dsp->firBufferL[tap] * dsp->firValues[4]) >> 6;
+  sumR += (dsp->firBufferR[tap] * dsp->firValues[4]) >> 6;
+  tap = (tap + 1) & 0x7;
+  sumL += (dsp->firBufferL[tap] * dsp->firValues[5]) >> 6;
+  sumR += (dsp->firBufferR[tap] * dsp->firValues[5]) >> 6;
+  tap = (tap + 1) & 0x7;
+  sumL += (dsp->firBufferL[tap] * dsp->firValues[6]) >> 6;
+  sumR += (dsp->firBufferR[tap] * dsp->firValues[6]) >> 6;
+  sumL = clip16(sumL);
+  sumR = clip16(sumR);
+  tap = (tap + 1) & 0x7;
+  sumL += (dsp->firBufferL[tap] * dsp->firValues[7]) >> 6;
+  sumR += (dsp->firBufferR[tap] * dsp->firValues[7]) >> 6;
   sumL = clamp16(sumL) & ~1;
   sumR = clamp16(sumR) & ~1;
   // apply master volume and modify output with sum
