@@ -318,11 +318,15 @@ static void dsp_cycleChannel(Dsp* dsp, int ch) {
   if(ch > 0 && dsp->channel[ch].pitchModulation) {
     pitch += ((dsp->channel[ch - 1].sampleOut >> 5) * pitch) >> 10;
   }
-  // get current brr header and get sample address
+  // Read the BRR header each cycle, but only fetch directory addresses
+  // on key-on or at a looping block boundary; neither address is otherwise used.
   dsp->channel[ch].brrHeader = dsp->apu->ram[dsp->channel[ch].decodeOffset];
-  uint16_t samplePointer = dsp->dirPage + 4 * dsp->channel[ch].srcn;
-  if(dsp->channel[ch].startDelay == 0) samplePointer += 2;
-  uint16_t sampleAdr = dsp->apu->ram[samplePointer] | (dsp->apu->ram[(samplePointer + 1) & 0xffff] << 8);
+  uint16_t sampleAdr = 0;
+  if(dsp->channel[ch].startDelay == 5) {
+    uint16_t samplePointer = dsp->dirPage + 4 * dsp->channel[ch].srcn;
+    sampleAdr = dsp->apu->ram[samplePointer] |
+                (dsp->apu->ram[(samplePointer + 1) & 0xffff] << 8);
+  }
   // handle starting of sample
   if(dsp->channel[ch].startDelay > 0) {
     if(dsp->channel[ch].startDelay == 5) {
@@ -378,7 +382,10 @@ static void dsp_cycleChannel(Dsp* dsp, int ch) {
     dsp_decodeBrr(dsp, ch);
     if(dsp->channel[ch].blockOffset >= 7) {
       if(dsp->channel[ch].brrHeader & 0x1) {
-        dsp->channel[ch].decodeOffset = sampleAdr;
+        uint16_t samplePointer = dsp->dirPage + 4 * dsp->channel[ch].srcn + 2;
+        uint16_t loopAdr = dsp->apu->ram[samplePointer] |
+                           (dsp->apu->ram[(samplePointer + 1) & 0xffff] << 8);
+        dsp->channel[ch].decodeOffset = loopAdr;
         dsp->ram[0x7c] |= 1 << ch; // set ENDx
       } else {
         dsp->channel[ch].decodeOffset += 9;
