@@ -63,14 +63,32 @@ void platform_video_end_frame(void) {
     if (!top_pixels)
         return;
 
-    /* Destination is column-major: keep x fixed and advance y so each
-     * column is written contiguously.  This also becomes the right place
-     * to add crisp nearest-neighbour full-screen scaling later. */
-    for (int x = 0; x < EB_DISPLAY_WIDTH; ++x) {
-        for (int y = 0; y < EB_DISPLAY_HEIGHT; ++y) {
-            uint32_t rgb = pixel_to_rgb888(
-                frame_pixels[y * EB_DISPLAY_WIDTH + x]);
-            set_top_pixel(EB_DISPLAY_X + x, EB_DISPLAY_Y + y, rgb);
+    /* Transpose in 8x8 tiles. The source is row-major and the display
+     * framebuffer is column-major: a full-frame transpose reads one pixel
+     * from each distant source row per store, thrashing the ARM9 data cache.
+     * Loading each small tile row-wise keeps the source hot, then each output
+     * column is written as one contiguous 24-byte run. */
+    for (int ty = 0; ty < EB_DISPLAY_HEIGHT; ty += 8) {
+        for (int tx = 0; tx < EB_DISPLAY_WIDTH; tx += 8) {
+            pixel_t tile[8][8];
+            for (int row = 0; row < 8; ++row) {
+                const pixel_t *src =
+                    &frame_pixels[(ty + row) * EB_DISPLAY_WIDTH + tx];
+                memcpy(tile[row], src, sizeof(tile[row]));
+            }
+
+            for (int col = 0; col < 8; ++col) {
+                uint8_t *dst = top_pixels +
+                    (((size_t)(EB_DISPLAY_X + tx + col) * SCREEN_HEIGHT) +
+                     (SCREEN_HEIGHT - 1 - (EB_DISPLAY_Y + ty + 7))) * 3;
+                for (int row = 7; row >= 0; --row) {
+                    uint32_t rgb = pixel_to_rgb888(tile[row][col]);
+                    dst[0] = (uint8_t)rgb;
+                    dst[1] = (uint8_t)(rgb >> 8);
+                    dst[2] = (uint8_t)(rgb >> 16);
+                    dst += 3;
+                }
+            }
         }
     }
 
