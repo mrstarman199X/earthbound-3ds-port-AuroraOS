@@ -313,20 +313,18 @@ echo_advance:
 }
 
 static void dsp_cycleChannel(Dsp* dsp, int ch) {
-  // handle pitch counter
+  // handle pitch counter. A zero base pitch stays zero after modulation.
   int pitch = dsp->channel[ch].pitch;
-  if(ch > 0 && dsp->channel[ch].pitchModulation) {
+  if(pitch != 0 && ch > 0 && dsp->channel[ch].pitchModulation) {
     pitch += ((dsp->channel[ch - 1].sampleOut >> 5) * pitch) >> 10;
   }
-  // Read the BRR header each cycle, but only fetch directory addresses
-  // on key-on or at a looping block boundary; neither address is otherwise used.
-  dsp->channel[ch].brrHeader = dsp->apu->ram[dsp->channel[ch].decodeOffset];
   bool starting = dsp->channel[ch].startDelay > 0;
 
   /* A fully silent release voice has no audio work left. Keep its observable
    * gain/sample registers and release preclamp value current, but skip BRR
-   * interpolation and envelope-rate checks until a key event or pitch change.
-   * A zero pitch cannot advance the BRR counter to a decode boundary. */
+   * interpolation, envelope-rate checks and the otherwise-unused BRR header
+   * read until a key event or pitch change. A zero pitch cannot advance the
+   * BRR counter to a decode boundary. */
   if(!starting && dsp->channel[ch].gain == 0 &&
      dsp->channel[ch].adsrState == 3 && !dsp->channel[ch].keyOn &&
      !dsp->channel[ch].keyOff && pitch == 0 &&
@@ -337,6 +335,9 @@ static void dsp_cycleChannel(Dsp* dsp, int ch) {
     dsp->channel[ch].sampleOut = 0;
     return;
   }
+
+  /* Active voices need the BRR header for reset/end-block handling. */
+  dsp->channel[ch].brrHeader = dsp->apu->ram[dsp->channel[ch].decodeOffset];
 
   uint16_t sampleAdr = 0;
   if(dsp->channel[ch].startDelay == 5) {
