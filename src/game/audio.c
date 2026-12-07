@@ -590,10 +590,31 @@ void audio_generate_samples(int16_t *buffer, int samples) {
         apu_run_cycles((AUDIO_FRAME_SAMPLES - avail) * SPC_CYCLES_PER_SAMPLE);
     if (avail > DSP_RING_SAMPLES)  /* overwritten already: take the newest */
         audio_read_pos = (uint16_t)(dsp->sampleOffset - AUDIO_FRAME_SAMPLES);
-    for (int i = 0; i < samples; i++) {
-        uint16_t k = (uint16_t)(audio_read_pos + (uint32_t)i * AUDIO_FRAME_SAMPLES / (uint32_t)samples);
-        buffer[i * 2] = dsp->sampleBuffer[(k & (DSP_RING_SAMPLES - 1)) * 2];
-        buffer[i * 2 + 1] = dsp->sampleBuffer[(k & (DSP_RING_SAMPLES - 1)) * 2 + 1];
+    if (samples == AUDIO_FRAME_SAMPLES) {
+        /* Aurora requests the native 534-sample NTSC frame. Those samples are
+         * already contiguous in the DSP ring: copy the two possible spans
+         * instead of doing a multiply, divide and ring mask for every sample. */
+        unsigned start = (unsigned)audio_read_pos & (DSP_RING_SAMPLES - 1);
+        unsigned first = DSP_RING_SAMPLES - start;
+        if (first > (unsigned)samples)
+            first = (unsigned)samples;
+        memcpy(buffer, &dsp->sampleBuffer[start * 2u],
+               first * 2u * sizeof(int16_t));
+        if (first < (unsigned)samples) {
+            unsigned remaining = (unsigned)samples - first;
+            memcpy(buffer + first * 2u, dsp->sampleBuffer,
+                   remaining * 2u * sizeof(int16_t));
+        }
+    } else {
+        /* Keep the fractional resampler for non-native host output rates. */
+        for (int i = 0; i < samples; i++) {
+            uint16_t k = (uint16_t)(audio_read_pos +
+                (uint32_t)i * AUDIO_FRAME_SAMPLES / (uint32_t)samples);
+            buffer[i * 2] =
+                dsp->sampleBuffer[(k & (DSP_RING_SAMPLES - 1)) * 2];
+            buffer[i * 2 + 1] =
+                dsp->sampleBuffer[(k & (DSP_RING_SAMPLES - 1)) * 2 + 1];
+        }
     }
     audio_read_pos = (uint16_t)(audio_read_pos + AUDIO_FRAME_SAMPLES);
 
