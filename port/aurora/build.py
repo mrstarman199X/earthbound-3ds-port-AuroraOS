@@ -57,6 +57,32 @@ def ebtools_command() -> str:
     raise RuntimeError("ebtools was not installed; run: python -m pip install -e .")
 
 
+def enable_app_lto(aurcc: Path) -> None:
+    """Enable LTO for game compilation and the final Aurora app link.
+
+    The SDK driver accepts extra compile flags but does not forward them to
+    its link command, so patch only the checked-out SDK copy in the build
+    workspace. Refuse unknown SDK layouts rather than silently building
+    without link-time optimization.
+    """
+    source = aurcc.read_text(encoding="utf-8")
+    compile_line = 'flags = APP_CFLAGS + [f"-O{opt}"] + (cflags or [])'
+    link_line = 'run([CC, *ARCH, "-T", LINKER_SCRIPT, "-nostartfiles", "-nostdlib",'
+    if '"-flto"' in source and '"-flto", "-T", LINKER_SCRIPT' in source:
+        return
+    if compile_line not in source or link_line not in source:
+        raise RuntimeError("AuroraOS aurcc.py changed; cannot safely enable app LTO")
+    source = source.replace(
+        compile_line,
+        'flags = APP_CFLAGS + [f"-O{opt}", "-flto"] + (cflags or [])',
+        1)
+    source = source.replace(
+        link_line,
+        'run([CC, *ARCH, "-flto", "-T", LINKER_SCRIPT, "-nostartfiles", "-nostdlib",',
+        1)
+    aurcc.write_text(source, encoding="utf-8")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--rom", required=True, type=Path,
@@ -75,6 +101,7 @@ def main() -> int:
         parser.error(f"ROM not found: {rom}")
     if not aurcc.is_file():
         parser.error(f"AuroraOS SDK not found at {aurcc}")
+    enable_app_lto(aurcc)
     if not shutil.which("arm-none-eabi-gcc") or not shutil.which("arm-none-eabi-objcopy"):
         parser.error("devkitARM is required (arm-none-eabi-gcc and objcopy on PATH)")
 
@@ -141,7 +168,7 @@ def main() -> int:
         generated,
     ]
     cmd = [sys.executable, str(aurcc), "build", *map(str, sources),
-           "-o", str(args.output.resolve()), "-O", "2"]
+           "-o", str(args.output.resolve()), "-O", "3"]
     for include in includes:
         cmd += ["-I", str(include)]
     for define in ("USA=1", "EB_EMBEDDED=1", "EB_MAX_FRAME_SKIP=2",
