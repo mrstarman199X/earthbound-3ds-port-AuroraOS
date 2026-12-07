@@ -92,6 +92,8 @@ def main() -> int:
     parser.add_argument("-o", "--output", type=Path,
                         default=BUILD / "EarthBound.bin")
     parser.add_argument("--rebuild-runtime", action="store_true")
+    parser.add_argument("--profile", action="store_true",
+                        help="enable on-screen PPU timing and diagnostic counters")
     args = parser.parse_args()
 
     rom = args.rom.resolve()
@@ -171,10 +173,13 @@ def main() -> int:
            "-o", str(args.output.resolve()), "-O", "3"]
     for include in includes:
         cmd += ["-I", str(include)]
-    for define in ("USA=1", "EB_EMBEDDED=1", "EB_MAX_FRAME_SKIP=2",
-                   "EB_PPU_FORCE_SPEED_OPT=1", "EB_PPU_OBJ_BUCKET=1",
-                   "EB_PPU_OBJ_BAND_SHIFT=1", "EB_ENABLE_AUDIO=1", "EB_AURORA_AUDIO=1",
-                   "EB_VIEWPORT_WIDTH=400", "EB_VIEWPORT_HEIGHT=240", "EB_AURORA_FULLSCREEN=1"):
+    defines = ["USA=1", "EB_EMBEDDED=1", "EB_MAX_FRAME_SKIP=2",
+               "EB_PPU_FORCE_SPEED_OPT=1", "EB_PPU_OBJ_BUCKET=1",
+               "EB_PPU_OBJ_BAND_SHIFT=1", "EB_ENABLE_AUDIO=1", "EB_AURORA_AUDIO=1",
+               "EB_VIEWPORT_WIDTH=400", "EB_VIEWPORT_HEIGHT=240", "EB_AURORA_FULLSCREEN=1"]
+    if args.profile:
+        defines.append("EB_PPU_PROFILE=1")
+    for define in defines:
         cmd += ["-D", define]
     if args.rebuild_runtime:
         cmd.append("--rebuild")
