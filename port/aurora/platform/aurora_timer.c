@@ -8,15 +8,18 @@
  * frame pacer polls the clock in a tight loop, so that conversion was wasted
  * work hundreds of times per frame on the Old 3DS. */
 static uint32_t ticks_per_second;
-static uint64_t next_frame;
+static uint64_t frame_period_base;
+static uint32_t frame_period_extra;
 static uint32_t frame_period_remainder;
+static uint32_t spin_ticks;
+static uint64_t next_frame;
 static uint64_t fps_window_start;
 static uint32_t fps_frames;
 static uint32_t fps_x10;
 
 static uint64_t next_frame_period(void) {
-    uint64_t period = ticks_per_second / TARGET_FPS;
-    frame_period_remainder += ticks_per_second % TARGET_FPS;
+    uint64_t period = frame_period_base;
+    frame_period_remainder += frame_period_extra;
     if (frame_period_remainder >= TARGET_FPS) {
         ++period;
         frame_period_remainder -= TARGET_FPS;
@@ -28,6 +31,12 @@ bool platform_timer_init(void) {
     ticks_per_second = timer_hz();
     if (!ticks_per_second)
         return false;
+
+    /* Precompute the quotient, remainder and short-spin threshold once.
+     * Avoid 64-bit division in the per-frame pacing path. */
+    frame_period_base = ticks_per_second / TARGET_FPS;
+    frame_period_extra = ticks_per_second % TARGET_FPS;
+    spin_ticks = (uint32_t)(((uint64_t)ticks_per_second * 1800ULL) / 1000000ULL);
 
     next_frame = 0;
     frame_period_remainder = 0;
@@ -63,9 +72,6 @@ void platform_timer_update_fps(void) {
 
 void platform_timer_sleep_until(uint64_t deadline) {
     uint64_t now = app_ticks64();
-    const uint64_t spin_ticks =
-        ((uint64_t)ticks_per_second * 1800ULL) / 1000000ULL;
-
     while (now < deadline) {
         uint64_t remaining = deadline - now;
         if (remaining > spin_ticks)
