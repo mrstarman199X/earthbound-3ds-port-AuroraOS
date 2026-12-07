@@ -101,11 +101,11 @@ void spc_runOpcode(Spc* spc) {
  * the callback implementation unchanged. */
 #ifdef EB_AURORA_AUDIO
 static inline uint8_t spc_read(Spc* spc, uint16_t adr) {
-  return apu_spcRead(spc->mem, adr);
+  return apu_read((Apu*)spc->mem, adr);
 }
 
 static inline void spc_write(Spc* spc, uint16_t adr, uint8_t val) {
-  apu_spcWrite(spc->mem, adr, val);
+  apu_write((Apu*)spc->mem, adr, val);
 }
 
 static inline void spc_idle(Spc* spc) {
