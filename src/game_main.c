@@ -49,7 +49,11 @@ int verbose_level = 1;
 /* Auto-dump flag: set to non-zero to trigger a screenshot + VRAM dump */
 int debug_auto_dump_requested = 0;
 
+#ifdef EB_PPU_PROFILE
+static bool show_fps = true;  /* Profiling builds show their measurements immediately. */
+#else
 static bool show_fps = false;
+#endif
 static bool fast_forward_active = false;
 static bool debug_menu_requested = false;
 static uint16_t aux_prev = 0;
