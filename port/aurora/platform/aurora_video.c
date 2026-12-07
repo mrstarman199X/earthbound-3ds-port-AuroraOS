@@ -66,9 +66,13 @@ static inline void store_rgb24x4(uint8_t *dst, uint32_t p0, uint32_t p1,
     uint32_t w0 = (p0 & 0x00FFFFFFu) | ((p1 & 0xFFu) << 24);
     uint32_t w1 = ((p1 >> 8) & 0xFFFFu) | ((p2 & 0xFFFFu) << 16);
     uint32_t w2 = ((p2 >> 16) & 0xFFu) | ((p3 & 0x00FFFFFFu) << 8);
-    memcpy(dst, &w0, sizeof(w0));
-    memcpy(dst + 4, &w1, sizeof(w1));
-    memcpy(dst + 8, &w2, sizeof(w2));
+    /* The 400x240 column-major framebuffer gives each four-pixel run
+     * a 4-byte-aligned address (720-byte columns, 24-byte tile-row steps). */
+    typedef uint32_t __attribute__((may_alias)) u32_alias;
+    u32_alias *out = (u32_alias *)__builtin_assume_aligned(dst, 4);
+    out[0] = w0;
+    out[1] = w1;
+    out[2] = w2;
 }
 
 void platform_video_end_frame(void) {
