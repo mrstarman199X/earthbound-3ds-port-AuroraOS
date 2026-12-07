@@ -124,6 +124,14 @@ static void apu_cycle(Apu* apu) {
 }
 
 uint8_t apu_read(Apu* apu, uint16_t adr) {
+  /* SPC RAM is the overwhelmingly common case. Only $F0-$FF is
+   * memory-mapped I/O; the IPL overlay remains readable at $FFC0-$FFFF. */
+  if((adr & 0xfff0u) != 0x00f0u) {
+    if(apu->romReadable && adr >= 0xffc0u) {
+      return bootRom[adr - 0xffc0u];
+    }
+    return apu->ram[adr];
+  }
   switch(adr) {
     case 0xf0:
     case 0xf1:
@@ -161,6 +169,12 @@ uint8_t apu_read(Apu* apu, uint16_t adr) {
 }
 
 void apu_write(Apu* apu, uint16_t adr, uint8_t val) {
+  /* Preserve the I/O-register mirror semantics, but bypass the register
+   * decoder for normal RAM writes. */
+  if((adr & 0xfff0u) != 0x00f0u) {
+    apu->ram[adr] = val;
+    return;
+  }
   switch(adr) {
     case 0xf0: {
       break; // test register
