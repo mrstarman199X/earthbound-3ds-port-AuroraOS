@@ -606,13 +606,32 @@ void dsp_write(Dsp* dsp, uint8_t adr, uint8_t val) {
 }
 
 void dsp_getSamples(Dsp* dsp, int16_t* sampleData, int samplesPerFrame) {
-  // resample from 534 / 641 samples per frame to wanted value
-  float wantedSamples = (dsp->apu->palTiming ? 641.0 : 534.0);
-  double adder = wantedSamples / samplesPerFrame;
-  double location = dsp->sampleOffset - wantedSamples;
-  for(int i = 0; i < samplesPerFrame; i++) {
-    sampleData[i * 2] = dsp->sampleBuffer[(((int) location) & 0x3ff) * 2];
-    sampleData[i * 2 + 1] = dsp->sampleBuffer[(((int) location) & 0x3ff) * 2 + 1];
+  /* The AuroraOS NTSC path requests exactly the native 534 DSP samples.
+   * Avoid 534 double-to-int conversions and floating-point additions: the
+   * ring-buffer interval is contiguous apart from at most one wrap. */
+  int wantedSamples = dsp->apu->palTiming ? 641 : 534;
+  if (samplesPerFrame == wantedSamples) {
+    unsigned start = (unsigned)(dsp->sampleOffset - wantedSamples) & 0x3ffu;
+    unsigned first = 0x400u - start;
+    if (first > (unsigned)wantedSamples)
+      first = (unsigned)wantedSamples;
+    memcpy(sampleData, &dsp->sampleBuffer[start * 2u],
+           first * 2u * sizeof(int16_t));
+    if (first < (unsigned)wantedSamples) {
+      unsigned remaining = (unsigned)wantedSamples - first;
+      memcpy(sampleData + first * 2u, dsp->sampleBuffer,
+             remaining * 2u * sizeof(int16_t));
+    }
+    return;
+  }
+
+  /* Non-native output rates retain the original fractional resampler. */
+  double adder = (double)wantedSamples / samplesPerFrame;
+  double location = (double)dsp->sampleOffset - wantedSamples;
+  for (int i = 0; i < samplesPerFrame; i++) {
+    unsigned index = (unsigned)(int)location & 0x3ffu;
+    sampleData[i * 2] = dsp->sampleBuffer[index * 2u];
+    sampleData[i * 2 + 1] = dsp->sampleBuffer[index * 2u + 1u];
     location += adder;
   }
 }
