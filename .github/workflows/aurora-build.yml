@@ -68,7 +68,7 @@ jobs:
 
       - name: Build EarthBound profiling app
         run: |
-          python port/aurora/build.py \
+          .venv/bin/python port/aurora/build.py \
             --profile \
             --rom "$GITHUB_WORKSPACE/donor-rom/EarthBound (USA).sfc" \
             --aurora-root "$GITHUB_WORKSPACE/AuroraOS" \
