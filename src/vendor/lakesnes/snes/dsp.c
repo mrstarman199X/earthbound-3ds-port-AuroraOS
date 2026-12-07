@@ -321,6 +321,23 @@ static void dsp_cycleChannel(Dsp* dsp, int ch) {
   // Read the BRR header each cycle, but only fetch directory addresses
   // on key-on or at a looping block boundary; neither address is otherwise used.
   dsp->channel[ch].brrHeader = dsp->apu->ram[dsp->channel[ch].decodeOffset];
+  bool starting = dsp->channel[ch].startDelay > 0;
+
+  /* A fully silent release voice has no audio work left. Keep its observable
+   * gain/sample registers and release preclamp value current, but skip BRR
+   * interpolation and envelope-rate checks until a key event or pitch change.
+   * A zero pitch cannot advance the BRR counter to a decode boundary. */
+  if(!starting && dsp->channel[ch].gain == 0 &&
+     dsp->channel[ch].adsrState == 3 && !dsp->channel[ch].keyOn &&
+     !dsp->channel[ch].keyOff && pitch == 0 &&
+     dsp->channel[ch].pitchCounter < 0x4000) {
+    dsp->channel[ch].preclampGain = 0xfff8;
+    dsp->ram[(ch << 4) | 8] = 0;
+    dsp->ram[(ch << 4) | 9] = 0;
+    dsp->channel[ch].sampleOut = 0;
+    return;
+  }
+
   uint16_t sampleAdr = 0;
   if(dsp->channel[ch].startDelay == 5) {
     uint16_t samplePointer = dsp->dirPage + 4 * dsp->channel[ch].srcn;
