@@ -1299,11 +1299,14 @@ static bool PPU_HOT_FUNC(render_obj_scanline)(int ctx_id, int scanline, uint16_t
                 }
             }
 
-            /* Emit 8 pixels from the decoded tile row */
-            for (int px = 0; px < 8; px++) {
+            /* Clip the tile's pixel span once, not with two bounds tests
+             * for every pixel. Most tiles are wholly on-screen, so this also
+             * leaves the common eight-pixel loop branch-light. */
+            int px_start = tile_screen_x < 0 ? -tile_screen_x : 0;
+            int px_end = tile_screen_x + 8 > LINE_BUF_WIDTH
+                       ? LINE_BUF_WIDTH - tile_screen_x : 8;
+            for (int px = px_start; px < px_end; px++) {
                 int screen_x = tile_screen_x + px;
-                if (screen_x < 0 || screen_x >= LINE_BUF_WIDTH) continue;
-
                 int idx_x = hflip ? (7 - px) : px;
                 uint8_t color_idx = indices[idx_x];
                 if (color_idx == 0) continue;
