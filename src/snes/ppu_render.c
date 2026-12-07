@@ -1000,7 +1000,10 @@ static const int obj_sizes[8][2][2] = {
 #endif
 
 #if EB_PPU_OBJ_BUCKET
-#define OBJ_BAND_SHIFT 3                               /* 8-scanline bands */
+#ifndef EB_PPU_OBJ_BAND_SHIFT
+#define EB_PPU_OBJ_BAND_SHIFT 3
+#endif
+#define OBJ_BAND_SHIFT EB_PPU_OBJ_BAND_SHIFT
 #define OBJ_NUM_BANDS  ((256 >> OBJ_BAND_SHIFT) + 1)   /* covers scanline 0..255 */
 
 /* Per-sprite geometry, precomputed for sprites that intersect the rendered
