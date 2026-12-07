@@ -110,6 +110,19 @@ static uint64_t frame_deadline;
 static int consecutive_skips;
 static int display_skip_run;    /* last skip run length for FPS overlay */
 static bool frame_skip_initialized;
+static uint32_t frame_period_remainder;
+
+/* The ARM9 timer frequency is not an exact multiple of 60. Distribute the
+ * fractional ticks across frames instead of accumulating a small clock drift. */
+static uint64_t next_game_frame_period(uint64_t ticks_per_sec) {
+    uint64_t period = ticks_per_sec / TARGET_FPS;
+    frame_period_remainder += (uint32_t)(ticks_per_sec % TARGET_FPS);
+    if (frame_period_remainder >= TARGET_FPS) {
+        ++period;
+        frame_period_remainder -= TARGET_FPS;
+    }
+    return period;
+}
 
 /* Debug timing for per-section profiling.
  * All values stored as IIR accumulators in tenths-of-ms, shifted by 4
@@ -414,6 +427,7 @@ void host_process_frame(void) {
     /* Initialize frame-skip deadline on first call */
     if (!frame_skip_initialized) {
         frame_deadline = platform_timer_ticks();
+        frame_period_remainder = 0;
         consecutive_skips = 0;
         frame_skip_initialized = true;
     }
@@ -599,8 +613,8 @@ void host_process_frame(void) {
             /* Fast-forward: use the original simple timing */
             platform_timer_frame_end();
         } else {
-            /* Advance deadline by one frame */
-            frame_deadline += frame_period;
+            /* Advance by an accurately accumulated 1/60-second period. */
+            frame_deadline += next_game_frame_period(tps);
 
             /* Clamp: if debt exceeds EB_MAX_FRAME_SKIP frames, reset deadline
              * to prevent runaway catch-up after pause/breakpoint */
