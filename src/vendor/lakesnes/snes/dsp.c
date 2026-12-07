@@ -238,6 +238,16 @@ static void dsp_handleEcho(Dsp* dsp) {
   dsp->firBufferR[dsp->firBufferIndex] = ramSample >> 1;
   // calculate FIR-sum
   int sumL = 0, sumR = 0;
+  int tap = (dsp->firBufferIndex + 1) & 0x7;
+  /* With echo fully disabled, retain FIR history and echo-ring timing but
+   * skip the eight-tap filter and feedback arithmetic. The history above is
+   * still populated, so enabling echo later resumes with the same state. */
+  if(!dsp->echoWrites && dsp->echoVolumeL == 0 &&
+     dsp->echoVolumeR == 0 && dsp->feedbackVolume == 0) {
+    dsp->sampleOutL = clamp16((dsp->sampleOutL * dsp->masterVolumeL) >> 7);
+    dsp->sampleOutR = clamp16((dsp->sampleOutR * dsp->masterVolumeR) >> 7);
+    goto echo_advance;
+  }
   for(int i = 0; i < 8; i++) {
     sumL += (dsp->firBufferL[(dsp->firBufferIndex + i + 1) & 0x7] * dsp->firValues[i]) >> 6;
     sumR += (dsp->firBufferR[(dsp->firBufferIndex + i + 1) & 0x7] * dsp->firValues[i]) >> 6;
@@ -263,6 +273,7 @@ static void dsp_handleEcho(Dsp* dsp) {
     dsp->apu->ram[(adr + 3) & 0xffff] = echoR >> 8;
   }
   // handle indexes
+echo_advance:
   if(dsp->echoBufferIndex == 0) {
     dsp->echoLength = dsp->echoDelay * 4;
   }
