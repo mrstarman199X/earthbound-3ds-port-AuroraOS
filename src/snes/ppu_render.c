@@ -216,13 +216,17 @@ static bool palette_is_linear(void)
 
 /* Tile row decode cache: avoids redundant bitplane decoding.
  * An 8×8 tile row is identical across 8 consecutive scanlines, and the same
- * tile may repeat horizontally or across BG layers.  Direct-mapped with 256
- * entries keyed on (tile_addr, pixel_y).  Cleared once per frame.
+ * tile may repeat horizontally or across BG layers. Direct-mapped with a
+ * configurable number of entries keyed on (tile_addr, pixel_y). Cleared once
+ * per frame. Aurora uses 512 entries to cover its wider viewport working set.
  *
  * Hit rate is typically >85% (7/8 vertical + horizontal/cross-layer hits).
  * On cache hit, decode cost drops from ~200 cycles to ~7 cycles (key
  * compare + pointer return).  Net savings: ~14% of total frame time. */
-#define TILE_CACHE_BITS  8
+#ifndef EB_PPU_TILE_CACHE_BITS
+#define EB_PPU_TILE_CACHE_BITS 8
+#endif
+#define TILE_CACHE_BITS EB_PPU_TILE_CACHE_BITS
 #define TILE_CACHE_SIZE  (1 << TILE_CACHE_BITS)
 #define TILE_CACHE_MASK  (TILE_CACHE_SIZE - 1)
 /* Contexts after the first may use a smaller cache to save RAM (a port sets
@@ -254,19 +258,23 @@ static TileRowCacheEntry tile_row_cache[1][TILE_CACHE_SIZE];
 /* Decode a single 2bpp tile row (8 pixels) — unrolled, no loop.
  * Not force-inlined: keeping as regular functions reduces render_bg_scanline
  * code size to fit within the 16KB RP2040 XIP cache alongside other hot code. */
+/* The bit-spread table is shared by the 2bpp and 4bpp tile decoders. */
+static const uint32_t spread_nyb[256];
+
 static void PPU_HOT_FUNC(decode_2bpp_row)(const uint8_t *tile_data, int row,
                             uint8_t *out_indices) {
     const uint8_t *row_data = tile_data + row * 2;
-    uint8_t b0 = row_data[0];
-    uint8_t b1 = row_data[1];
-    out_indices[0] = (b0 >> 7)       | ((b1 >> 6) & 2);
-    out_indices[1] = ((b0 >> 6) & 1) | ((b1 >> 5) & 2);
-    out_indices[2] = ((b0 >> 5) & 1) | ((b1 >> 4) & 2);
-    out_indices[3] = ((b0 >> 4) & 1) | ((b1 >> 3) & 2);
-    out_indices[4] = ((b0 >> 3) & 1) | ((b1 >> 2) & 2);
-    out_indices[5] = ((b0 >> 2) & 1) | ((b1 >> 1) & 2);
-    out_indices[6] = ((b0 >> 1) & 1) | (b1 & 2);
-    out_indices[7] = (b0 & 1)        | ((b1 << 1) & 2);
+    /* Two plane lookups form eight 2-bit palette indices in parallel. */
+    uint32_t packed = spread_nyb[row_data[0]] | (spread_nyb[row_data[1]] << 1);
+    uint32_t lo = packed & 0xFFFFu;
+    lo = (lo | (lo << 8)) & 0x00FF00FFu;
+    lo = (lo | (lo << 4)) & 0x0F0F0F0Fu;
+    uint32_t hi = packed >> 16;
+    hi = (hi | (hi << 8)) & 0x00FF00FFu;
+    hi = (hi | (hi << 4)) & 0x0F0F0F0Fu;
+    typedef uint32_t __attribute__((may_alias)) u32_alias;
+    ((u32_alias *)out_indices)[0] = lo;
+    ((u32_alias *)out_indices)[1] = hi;
 }
 
 /* spread_nyb[b]: byte -> u32 placing input bit (7-i) at bit 4*i (the low bit of
@@ -570,7 +578,14 @@ void emit_tile_run(
     /* Tile row cache lookup — avoids redundant decode across scanlines,
      * horizontal tile repeats, and cross-layer tile sharing. */
     uint16_t cache_key = TILE_CACHE_KEY(tile_addr, pixel_y);
-    uint32_t cache_idx = ((tile_addr >> 1) ^ pixel_y) & CTX_TILE_CACHE_MASK(ctx->ctx_id);
+    /* The former shift/XOR hash concentrated aligned 2/4/8bpp tile
+     * addresses into only 32/16/8 buckets per row. Fold higher tile-index bits
+     * down before masking so sequential tiles occupy the full cache instead
+     * of repeatedly evicting one another. */
+    uint32_t tile_key = tile_addr >> 4;
+    uint32_t cache_hash = tile_key ^ (tile_key >> 2) ^ (tile_key >> 8);
+    cache_hash += (uint32_t)pixel_y * 0x3Du;
+    uint32_t cache_idx = cache_hash & CTX_TILE_CACHE_MASK(ctx->ctx_id);
     TileRowCacheEntry *row = &ctx->tile_cache[cache_idx];
     if (row->key == cache_key) {
         BGC_INC(cache_hits);
